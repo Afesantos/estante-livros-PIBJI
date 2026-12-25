@@ -20,6 +20,7 @@ import {
 } from '../utils/location';
 import { lookupBookByIsbn, IsbnLookupResult } from '../services/isbnLookup';
 import { BarcodeDisplay } from './BarcodeDisplay';
+import { BookCover } from './BookCover';
 import { isValidIsbn13 } from '../hooks/useUsbScanner';
 
 const LAST_SHELF_STORAGE_KEY = 'ex_libris_last_shelf_id';
@@ -53,6 +54,7 @@ interface BookFormModalProps {
   editingBook?: Book | null;
   prefillLookup?: IsbnLookupResult | null;
   prefillIsbn?: string;
+  isCopyMode?: boolean;
   shelves: Bookshelf[];
   existingBooks: Book[];
   onOpenScanner: () => void;
@@ -89,6 +91,7 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
   editingBook,
   prefillLookup,
   prefillIsbn,
+  isCopyMode = false,
   shelves,
   existingBooks,
   onOpenScanner,
@@ -122,6 +125,7 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
   const isbnInputRef = useRef<HTMLInputElement | null>(null);
   const [fetching, setFetching] = useState(false);
   const [fetchMsg, setFetchMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [confirmDuplicate, setConfirmDuplicate] = useState(false);
 
   const cleanedIsbnInput = cleanIsbn(isbn);
   const isbn13Valido = isValidIsbn13(cleanedIsbnInput);
@@ -130,9 +134,15 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
     (cleanedIsbnInput.startsWith('978') || cleanedIsbnInput.startsWith('979')) &&
     !isbn13Valido;
 
+  const duplicateMatches = !editingBook && cleanedIsbnInput.length >= 10
+    ? existingBooks.filter((b) => cleanIsbn(b.isbn) === cleanedIsbnInput)
+    : [];
+  const hasDuplicateIsbn = duplicateMatches.length > 0;
+
   useEffect(() => {
     if (!open) return;
     setFetchMsg(null);
+    setConfirmDuplicate(false);
     setShowNewShelf(false);
     setNewShelfName('');
     setNewShelfCode('');
@@ -314,6 +324,10 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !author.trim()) return;
+    if (hasDuplicateIsbn && !isCopyMode && !confirmDuplicate) {
+      setConfirmDuplicate(true);
+      return;
+    }
     saveRememberedShelfId(shelfId);
     const finalIsbn = isbn.trim() || generateInternalCode(existingBooks.length + 1);
     onSave(
@@ -409,7 +423,10 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
                 ref={isbnInputRef}
                 type="text"
                 value={isbn}
-                onChange={(e) => setIsbn(e.target.value)}
+                onChange={(e) => {
+                  setIsbn(e.target.value);
+                  setConfirmDuplicate(false);
+                }}
                 onKeyDown={(e) => {
                   // Permite bipar com scanner USB dentro do campo e buscar sem salvar o form
                   if (e.key === 'Enter') {
@@ -460,6 +477,31 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
                 {fetchMsg.text}
               </p>
             )}
+            {isCopyMode && (
+              <div className="rounded-lg border border-[#24473A]/30 bg-[#E3ECE7]/70 px-3 py-2 text-xs text-[#1E4636] flex items-center gap-2">
+                <Check className="w-4 h-4 shrink-0" />
+                <span>
+                  Acrescentando outra cópia — revise ou altere os dados abaixo antes de salvar.
+                </span>
+              </div>
+            )}
+            {hasDuplicateIsbn && !isCopyMode && (
+              <div className="rounded-lg border border-[#E5C9A8] bg-[#F7EFE0] px-3 py-2.5 text-xs text-[#7D5211] space-y-1.5">
+                <div className="flex items-start gap-2 font-semibold">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#B9832F]" />
+                  <span>
+                    Este livro já existe no banco de dados ({duplicateMatches.length} cópia
+                    {duplicateMatches.length !== 1 ? 's' : ''}: “{duplicateMatches[0].title}”).
+                    Deseja acrescentar outra cópia?
+                  </span>
+                </div>
+                {confirmDuplicate && (
+                  <p className="text-[11px] text-[#7D5211] pl-6">
+                    Clique em <strong>“Sim, acrescentar outra cópia”</strong> abaixo para confirmar.
+                  </p>
+                )}
+              </div>
+            )}
             {isbn.trim().length >= 5 && (
               <div className="pt-1 flex items-center gap-3">
                 <div className="bg-white px-2.5 py-1 rounded border border-[#E2D9C9]">
@@ -469,6 +511,40 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
               </div>
             )}
           </div>
+
+          {/* Preview + Main Metadata */}
+          {(title.trim() || coverUrl.trim()) && (
+            <div className="flex items-center gap-3.5 p-3 rounded-xl bg-[#FBF7F0] border border-[#E2D9C9]">
+              <div className="w-14 shrink-0">
+                <BookCover
+                  book={{
+                    title: title || 'Sem título',
+                    author: author || 'Autor não informado',
+                    spineColor,
+                    coverUrl: coverUrl.trim() || undefined,
+                    genre: genre || 'Geral',
+                    year: year ? Number(year) : undefined,
+                  }}
+                />
+              </div>
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <span className="text-[10px] uppercase tracking-wider font-semibold text-[#767E78] block">
+                  Prévia dos dados que serão salvos
+                </span>
+                <p className="font-display font-semibold text-sm text-[#1D221F] truncate">
+                  {title || 'Sem título'}
+                </p>
+                <p className="text-xs text-[#4B534E] truncate">
+                  {author || 'Informe o nome do autor abaixo'}
+                </p>
+                {!coverUrl.trim() && (
+                  <p className="text-[11px] text-[#767E78]">
+                    Sem foto de capa — será usada a capa personalizada ou cole uma URL abaixo.
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Main Metadata */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -842,9 +918,11 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
           >
             {editingBook
               ? 'Salvar alterações'
-              : quantity > 1
-                ? `Adicionar ${quantity} exemplares`
-                : 'Adicionar à estante'}
+              : confirmDuplicate || isCopyMode
+                ? 'Sim, acrescentar outra cópia'
+                : quantity > 1
+                  ? `Adicionar ${quantity} exemplares`
+                  : 'Adicionar à estante'}
           </button>
         </div>
       </form>

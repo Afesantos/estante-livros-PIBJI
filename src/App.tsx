@@ -39,6 +39,7 @@ import {
   cleanIsbn,
   createId,
   getActiveLoan,
+  getLocationCode,
   getTodayISO,
   isLoanOverdue,
   normalizeForSort,
@@ -64,6 +65,8 @@ export function App() {
   const [editingBook, setEditingBook] = useState<Book | null>(null);
   const [prefillLookup, setPrefillLookup] = useState<IsbnLookupResult | null>(null);
   const [prefillIsbn, setPrefillIsbn] = useState<string | undefined>(undefined);
+  const [isCopyPrefill, setIsCopyPrefill] = useState(false);
+  const [duplicateUsbBook, setDuplicateUsbBook] = useState<Book | null>(null);
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const [lendTargetBook, setLendTargetBook] = useState<Book | null>(null);
   const [lendModalOpen, setLendModalOpen] = useState(false);
@@ -124,13 +127,7 @@ export function App() {
 
       if (existing) {
         setScannerOpen(false);
-        setSelectedBookId(existing.id);
-        handleLocateBook(existing);
-        showToast(
-          matches.length > 1
-            ? `${matches.length} exemplares encontrados via USB: “${existing.title}”`
-            : `Livro encontrado via USB: “${existing.title}” (use “Novo livro” para outro exemplar)`
-        );
+        setDuplicateUsbBook(existing);
         return;
       }
 
@@ -213,18 +210,41 @@ export function App() {
         ...prev,
         books: [...newBooks, ...prev.books],
       }));
-      // Exibe imediatamente o primeiro exemplar recém-cadastrado na Estante Visual
-      setHighlightedBookId(newBooks[0].id);
-      setActiveTab('estantes');
+      // Volta para a tela principal (Catálogo) após salvar o livro
+      setHighlightedBookId(null);
+      setActiveTab('catalogo');
+      const savedLoc = getLocationCode(newBooks[0], data.shelves);
       showToast(
         count > 1
-          ? `${count} exemplares de “${bookData.title}” adicionados e localizados na estante!`
-          : `“${bookData.title}” adicionado e localizado na estante!`
+          ? `${count} exemplares de “${bookData.title}” salvos em ${savedLoc}!`
+          : `“${bookData.title}” salvo em ${savedLoc}!`
       );
     }
     setEditingBook(null);
     setPrefillLookup(null);
     setPrefillIsbn(undefined);
+    setIsCopyPrefill(false);
+  };
+
+  const openAddCopyForm = (book: Book) => {
+    setEditingBook(null);
+    setIsCopyPrefill(true);
+    setPrefillIsbn(undefined);
+    setPrefillLookup({
+      isbn: book.isbn,
+      title: book.title,
+      subtitle: book.subtitle,
+      author: book.author,
+      publisher: book.publisher,
+      year: book.year,
+      pages: book.pages,
+      genre: book.genre,
+      language: book.language,
+      coverUrl: book.coverUrl,
+      synopsis: book.synopsis,
+      source: 'Cópia do acervo',
+    });
+    setBookFormOpen(true);
   };
 
   const handleDeleteBook = (book: Book) => {
@@ -725,12 +745,15 @@ export function App() {
         shelves={data.shelves}
         onSelectLookupResult={(result) => {
           setEditingBook(null);
+          setIsCopyPrefill(false);
           setPrefillLookup(result);
           setPrefillIsbn(undefined);
           setBookFormOpen(true);
         }}
+        onAddCopyOfExisting={(book) => openAddCopyForm(book)}
         onRegisterManualIsbn={(isbn) => {
           setEditingBook(null);
+          setIsCopyPrefill(false);
           setPrefillLookup(null);
           setPrefillIsbn(isbn);
           setBookFormOpen(true);
@@ -745,11 +768,13 @@ export function App() {
           setEditingBook(null);
           setPrefillLookup(null);
           setPrefillIsbn(undefined);
+          setIsCopyPrefill(false);
         }}
         onSave={handleSaveBook}
         editingBook={editingBook}
         prefillLookup={prefillLookup}
         prefillIsbn={prefillIsbn}
+        isCopyMode={isCopyPrefill}
         shelves={data.shelves}
         existingBooks={data.books}
         onOpenScanner={() => setScannerOpen(true)}
@@ -794,6 +819,67 @@ export function App() {
         totalLoans={data.loans.length}
         onClearAllData={handleClearAllData}
       />
+
+      {/* Duplicate Book Confirmation Modal (USB Scanner) */}
+      {duplicateUsbBook && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1D221F]/55 backdrop-blur-[2px] p-3 no-print">
+          <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 border-b border-[#E2D9C9] bg-[#F7EFE0] flex items-center gap-2.5">
+              <AlertCircle className="w-5 h-5 text-[#B9832F] shrink-0" />
+              <h2 className="font-display text-base font-semibold text-[#1D221F]">
+                Este livro já existe no banco de dados
+              </h2>
+            </div>
+            <div className="p-5 space-y-4">
+              <div className="space-y-1">
+                <p className="font-display text-base font-semibold text-[#1D221F]">
+                  {duplicateUsbBook.title}
+                </p>
+                <p className="text-xs text-[#4B534E]">{duplicateUsbBook.author}</p>
+                <p className="text-[11px] font-mono text-[#24473A]">
+                  Local atual: {getLocationCode(duplicateUsbBook, data.shelves)}
+                </p>
+              </div>
+              <p className="text-sm text-[#1D221F]">
+                Deseja acrescentar outra cópia deste livro?
+              </p>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = duplicateUsbBook;
+                    setDuplicateUsbBook(null);
+                    openAddCopyForm(target);
+                  }}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#B85C38] hover:bg-[#97482A] text-white text-xs font-semibold cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  Sim, acrescentar outra cópia
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = duplicateUsbBook;
+                    setDuplicateUsbBook(null);
+                    setSelectedBookId(target.id);
+                    handleLocateBook(target);
+                  }}
+                  className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-[#24473A] hover:bg-[#1B362C] text-white text-xs font-medium cursor-pointer"
+                >
+                  Localizar na estante
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDuplicateUsbBook(null)}
+                className="w-full py-1.5 text-xs text-[#767E78] hover:text-[#1D221F] cursor-pointer"
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Toast Notification */}
       {toast && (

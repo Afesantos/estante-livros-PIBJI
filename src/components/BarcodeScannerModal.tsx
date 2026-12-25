@@ -103,6 +103,7 @@ interface BarcodeScannerModalProps {
   existingBooks: Book[];
   shelves: Bookshelf[];
   onSelectLookupResult: (result: IsbnLookupResult) => void;
+  onAddCopyOfExisting: (book: Book) => void;
   onRegisterManualIsbn: (isbn: string) => void;
   onLocateExistingBook: (book: Book) => void;
 }
@@ -113,6 +114,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   existingBooks,
   shelves,
   onSelectLookupResult,
+  onAddCopyOfExisting,
   onRegisterManualIsbn,
   onLocateExistingBook,
 }) => {
@@ -130,7 +132,14 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const isOpenRef = useRef(false);
   const startingRef = useRef(false);
+  const onSelectLookupResultRef = useRef(onSelectLookupResult);
+  const onCloseRef = useRef(onClose);
   const readerId = 'ex-libris-barcode-reader';
+
+  useEffect(() => {
+    onSelectLookupResultRef.current = onSelectLookupResult;
+    onCloseRef.current = onClose;
+  }, [onSelectLookupResult, onClose]);
 
   const stopCamera = useCallback(async () => {
     const instance = scannerRef.current;
@@ -151,7 +160,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   }, []);
 
   const handleSearchCode = useCallback(
-    async (rawCode: string, forceRemoteLookup = false) => {
+    async (rawCode: string, forceRemoteLookup = false, fromCamera = false) => {
       const cleaned = cleanIsbn(rawCode);
       if (!cleaned) return;
       setLastScanned(cleaned);
@@ -159,12 +168,13 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       setLookupError(null);
       setResult(null);
 
-      const existing = existingBooks.find(
+      const matches = existingBooks.filter(
         (b) => cleanIsbn(b.isbn) === cleaned || b.isbn.trim().toUpperCase() === rawCode.trim().toUpperCase()
       );
-      setMatchedBook(existing || null);
+      const existing = matches[0] || null;
+      setMatchedBook(existing);
 
-      // If book is already in catalog, show it immediately without an unnecessary loading spinner
+      // Se o livro já existe no banco de dados, pergunta imediatamente se deseja acrescentar outra cópia
       if (existing && !forceRemoteLookup) {
         return;
       }
@@ -180,6 +190,12 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       try {
         const found = await lookupBookByIsbn(cleaned);
         if (found) {
+          // Após captura pela câmera de livro novo, abre direto a tela de revisão/edição
+          if (fromCamera && !existing) {
+            onSelectLookupResultRef.current(found);
+            onCloseRef.current();
+            return;
+          }
           setResult(found);
         } else if (!existing) {
           setLookupError(
@@ -218,7 +234,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
 
       const onDecoded = async (decodedText: string) => {
         await stopCamera();
-        handleSearchCode(decodedText);
+        void handleSearchCode(decodedText, false, true);
       };
 
       const onDecodeMiss = () => {
@@ -405,38 +421,58 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
           <div className="rounded-xl border border-[#E2D9C9] bg-[#1D221F] overflow-hidden relative min-h-[210px] flex flex-col items-center justify-center text-center">
             <div id={readerId} className="w-full" />
             {!cameraActive && (
-              <div className="p-6 flex flex-col items-center gap-3">
+              <div className="p-5 sm:p-6 flex flex-col items-center gap-3">
                 <div className="w-12 h-12 rounded-full bg-white/10 text-[#F5EBD6] flex items-center justify-center">
-                  {cameraStarting ? (
-                    <Loader2 className="w-6 h-6 animate-spin" />
+                  {loading || cameraStarting ? (
+                    <Loader2 className="w-6 h-6 animate-spin text-[#E5C9A8]" />
                   ) : (
                     <Camera className="w-6 h-6" />
                   )}
                 </div>
                 <div className="max-w-xs">
-                  <p className="text-sm font-medium text-[#FAF6EE]">
-                    {cameraStarting ? 'Abrindo câmera...' : 'Leitor óptico pela câmera'}
-                  </p>
-                  <p className="text-xs text-[#C6C2B9] mt-1">
-                    {permissionState === 'granted'
-                      ? 'Permissão já liberada neste navegador — toque abaixo se quiser reabrir a leitura.'
-                      : 'Aponte para o código de barras EAN-13 na contracapa do livro ou para um QR Code da sua estante.'}
-                  </p>
-                  {permissionState === 'prompt' && (
-                    <p className="text-[11px] text-[#E5C9A8] mt-2 leading-relaxed">
-                      Dica: ao autorizar, escolha &ldquo;Permitir enquanto visita o site&rdquo; ou
-                      &ldquo;Sempre permitir&rdquo; — nas próximas vezes a câmera abrirá automaticamente.
-                    </p>
+                  {loading ? (
+                    <>
+                      <p className="text-sm font-semibold text-[#FAF6EE]">
+                        Aguarde, buscando dados do livro...
+                      </p>
+                      <p className="text-xs text-[#C6C2B9] mt-1">
+                        Consultando bases online para o código{' '}
+                        <span className="font-mono text-[#E5C9A8]">{lastScanned}</span>.
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-sm font-medium text-[#FAF6EE]">
+                        {cameraStarting
+                          ? 'Abrindo câmera...'
+                          : permissionState === 'granted'
+                            ? 'Câmera habilitada e pronta'
+                            : 'Leitor óptico pela câmera'}
+                      </p>
+                      <p className="text-xs text-[#C6C2B9] mt-1">
+                        {cameraStarting
+                          ? 'Aguarde um instante enquanto o leitor é iniciado.'
+                          : permissionState === 'granted'
+                            ? 'Toque em "Ler código" para apontar para o código de barras do livro.'
+                            : 'Aponte para o código de barras EAN-13 na contracapa do livro ou para um QR Code da sua estante.'}
+                      </p>
+                      {!cameraStarting && permissionState === 'prompt' && (
+                        <p className="text-[11px] text-[#E5C9A8] mt-2 leading-relaxed">
+                          Dica: ao autorizar, escolha &ldquo;Permitir enquanto visita o site&rdquo; ou
+                          &ldquo;Sempre permitir&rdquo; — nas próximas vezes a câmera abrirá automaticamente.
+                        </p>
+                      )}
+                    </>
                   )}
                 </div>
-                {!cameraStarting && (
+                {!cameraStarting && !loading && (
                   <button
                     type="button"
                     onClick={() => void startCamera()}
                     className="mt-1 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#B85C38] hover:bg-[#97482A] text-white text-sm font-medium transition-colors cursor-pointer"
                   >
                     <Camera className="w-4 h-4" />
-                    Ativar câmera
+                    {permissionState === 'granted' ? 'Ler código' : 'Ativar câmera'}
                   </button>
                 )}
               </div>
@@ -508,48 +544,80 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
           </form>
 
           {/* Existing book matched */}
-          {matchedBook && (
-            <div className="rounded-xl border border-[#24473A]/30 bg-[#E3ECE7]/60 p-4 space-y-3">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#1E4636]">
-                <CheckCircle2 className="w-4 h-4" />
-                Este livro já está cadastrado no seu acervo!
-              </div>
-              <div className="flex flex-wrap items-center gap-3.5">
-                <BookCover book={matchedBook} size="sm" className="shrink-0" />
-                <div className="flex-1 min-w-[140px]">
-                  <h4 className="font-display font-semibold text-sm text-[#1D221F] truncate">
-                    {matchedBook.title}
-                  </h4>
-                  <p className="text-xs text-[#4B534E] truncate">{matchedBook.author}</p>
-                  <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-[#C6D8CF] font-mono text-[11px] font-medium text-[#24473A]">
-                    <MapPin className="w-3 h-3" />
-                    {getLocationCode(matchedBook, shelves)}
+          {matchedBook && (() => {
+            const matchedCleaned = cleanIsbn(matchedBook.isbn);
+            const copyCount = existingBooks.filter(
+              (b) =>
+                (matchedCleaned.length >= 10 && cleanIsbn(b.isbn) === matchedCleaned) ||
+                b.isbn.trim().toUpperCase() === matchedBook.isbn.trim().toUpperCase()
+            ).length;
+            return (
+              <div className="rounded-xl border-2 border-[#B9832F]/50 bg-[#F7EFE0]/70 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[#7D5211]">
+                    <CheckCircle2 className="w-4 h-4 shrink-0 text-[#B9832F]" />
+                    <span>Este livro já existe no banco de dados!</span>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full bg-white border border-[#E5C9A8] text-[10px] font-mono font-semibold text-[#7D5211]">
+                    {copyCount} cópia{copyCount !== 1 ? 's' : ''}
+                  </span>
+                </div>
+                <div className="flex items-center gap-3.5">
+                  <BookCover book={matchedBook} size="sm" className="shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <h4 className="font-display font-semibold text-sm text-[#1D221F] truncate">
+                      {matchedBook.title}
+                    </h4>
+                    <p className="text-xs text-[#4B534E] truncate">{matchedBook.author}</p>
+                    <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-[#C6D8CF] font-mono text-[11px] font-medium text-[#24473A]">
+                      <MapPin className="w-3 h-3" />
+                      {getLocationCode(matchedBook, shelves)}
+                    </div>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onLocateExistingBook(matchedBook);
-                    onClose();
-                  }}
-                  className="w-full sm:w-auto px-3 py-2 rounded-lg bg-[#24473A] hover:bg-[#1B362C] text-white text-xs font-medium shrink-0 cursor-pointer"
-                >
-                  Localizar na estante
-                </button>
+                <div className="rounded-lg bg-white border border-[#E5C9A8] p-3 space-y-2.5">
+                  <p className="text-xs font-medium text-[#1D221F]">
+                    Deseja acrescentar outra cópia deste livro?
+                  </p>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onAddCopyOfExisting(matchedBook);
+                        onClose();
+                      }}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#B85C38] hover:bg-[#97482A] text-white text-xs font-semibold cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Sim, acrescentar outra cópia
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onLocateExistingBook(matchedBook);
+                        onClose();
+                      }}
+                      className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#24473A] hover:bg-[#1B362C] text-white text-xs font-medium cursor-pointer"
+                    >
+                      <MapPin className="w-3.5 h-3.5" />
+                      Localizar na estante
+                    </button>
+                  </div>
+                </div>
+                {!result && (
+                  <button
+                    type="button"
+                    onClick={() => void handleSearchCode(matchedBook.isbn, true, false)}
+                    disabled={loading}
+                    className="text-[11px] font-medium text-[#7D5211] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    {loading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Search className="w-3 h-3" />}
+                    Buscar dados online atualizados para cadastrar nova cópia
+                  </button>
+                )}
               </div>
-              {!result && (
-                <button
-                  type="button"
-                  onClick={() => void handleSearchCode(matchedBook.isbn, true)}
-                  disabled={loading}
-                  className="text-[11px] font-medium text-[#24473A] hover:underline inline-flex items-center gap-1 cursor-pointer"
-                >
-                  {loading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Search className="w-3 h-3" />}
-                  Consultar dados online para cadastrar outro exemplar
-                </button>
-              )}
-            </div>
-          )}
+            );
+          })()}
 
           {/* Lookup result from API */}
           {result && (
