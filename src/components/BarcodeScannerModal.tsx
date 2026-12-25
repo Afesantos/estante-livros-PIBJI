@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
 import {
   Camera,
@@ -18,6 +18,84 @@ import { lookupBookByIsbn, IsbnLookupResult } from '../services/isbnLookup';
 import { cleanIsbn, formatIsbn, getLocationCode } from '../utils/location';
 import { BarcodeDisplay } from './BarcodeDisplay';
 import { BookCover } from './BookCover';
+
+const CAMERA_AUTO_START_KEY = 'ex_libris_camera_auto_start';
+const CAMERA_DEVICE_ID_KEY = 'ex_libris_camera_device_id';
+
+type CameraPermissionState = 'unknown' | 'granted' | 'prompt' | 'denied';
+
+function readAutoStartPreference(): boolean {
+  try {
+    return window.localStorage.getItem(CAMERA_AUTO_START_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function saveAutoStartPreference(enabled: boolean): void {
+  try {
+    if (enabled) {
+      window.localStorage.setItem(CAMERA_AUTO_START_KEY, 'true');
+    } else {
+      window.localStorage.removeItem(CAMERA_AUTO_START_KEY);
+    }
+  } catch {
+    // Ignora erro de localStorage
+  }
+}
+
+function readPreferredCameraId(): string | null {
+  try {
+    return window.localStorage.getItem(CAMERA_DEVICE_ID_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function savePreferredCameraId(deviceId: string | null): void {
+  try {
+    if (deviceId) {
+      window.localStorage.setItem(CAMERA_DEVICE_ID_KEY, deviceId);
+    } else {
+      window.localStorage.removeItem(CAMERA_DEVICE_ID_KEY);
+    }
+  } catch {
+    // Ignora erro de localStorage
+  }
+}
+
+function describeCameraError(err: unknown): { message: string; denied: boolean } {
+  const name = err instanceof Error ? err.name : '';
+  const msg = err instanceof Error ? err.message : String(err || '');
+  const combined = `${name} ${msg}`.toLowerCase();
+
+  if (combined.includes('notallowed') || combined.includes('permission') || combined.includes('denied')) {
+    return {
+      denied: true,
+      message:
+        'Acesso à câmera bloqueado pelo navegador. Clique no ícone de cadeado ou câmera na barra de endereços, altere para "Permitir" e recarregue a página.',
+    };
+  }
+  if (combined.includes('notfound') || combined.includes('devicesnotfound') || combined.includes('no camera')) {
+    return {
+      denied: false,
+      message:
+        'Nenhuma câmera foi encontrada neste dispositivo. Você pode digitar o ISBN ou usar um leitor USB abaixo.',
+    };
+  }
+  if (combined.includes('notreadable') || combined.includes('in use') || combined.includes('busy')) {
+    return {
+      denied: false,
+      message:
+        'A câmera parece estar em uso por outro aplicativo. Feche o outro app e tente novamente.',
+    };
+  }
+  return {
+    denied: false,
+    message:
+      'Não foi possível acessar a câmera neste navegador/dispositivo. Verifique as permissões (use HTTPS) ou digite / use um leitor USB abaixo.',
+  };
+}
 
 interface BarcodeScannerModalProps {
   open: boolean;
@@ -39,7 +117,9 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   onLocateExistingBook,
 }) => {
   const [cameraActive, setCameraActive] = useState(false);
+  const [cameraStarting, setCameraStarting] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [permissionState, setPermissionState] = useState<CameraPermissionState>('unknown');
   const [manualIsbn, setManualIsbn] = useState('');
   const [loading, setLoading] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
@@ -48,114 +128,245 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   const [lastScanned, setLastScanned] = useState<string | null>(null);
 
   const scannerRef = useRef<Html5Qrcode | null>(null);
+  const isOpenRef = useRef(false);
+  const startingRef = useRef(false);
   const readerId = 'ex-libris-barcode-reader';
 
-  const stopCamera = async () => {
+  const stopCamera = useCallback(async () => {
+    const instance = scannerRef.current;
+    scannerRef.current = null;
     try {
-      if (scannerRef.current && scannerRef.current.isScanning) {
-        await scannerRef.current.stop();
+      if (instance && instance.isScanning) {
+        await instance.stop();
       }
-      if (scannerRef.current) {
-        scannerRef.current.clear();
+      if (instance) {
+        instance.clear();
       }
     } catch {
       // Ignore cleanup errors
     } finally {
-      scannerRef.current = null;
       setCameraActive(false);
+      setCameraStarting(false);
     }
-  };
+  }, []);
+
+  const handleSearchCode = useCallback(
+    async (rawCode: string, forceRemoteLookup = false) => {
+      const cleaned = cleanIsbn(rawCode);
+      if (!cleaned) return;
+      setLastScanned(cleaned);
+      setManualIsbn(cleaned);
+      setLookupError(null);
+      setResult(null);
+
+      const existing = existingBooks.find(
+        (b) => cleanIsbn(b.isbn) === cleaned || b.isbn.trim().toUpperCase() === rawCode.trim().toUpperCase()
+      );
+      setMatchedBook(existing || null);
+
+      // If book is already in catalog, show it immediately without an unnecessary loading spinner
+      if (existing && !forceRemoteLookup) {
+        return;
+      }
+
+      if (cleaned.length !== 10 && cleaned.length !== 13) {
+        if (!existing) {
+          setLookupError('Código lido não é um ISBN-10 ou ISBN-13. Você pode cadastrá-lo como código interno.');
+        }
+        return;
+      }
+
+      setLoading(true);
+      try {
+        const found = await lookupBookByIsbn(cleaned);
+        if (found) {
+          setResult(found);
+        } else if (!existing) {
+          setLookupError(
+            'Livro não encontrado nas bases BrasilAPI / Google Books / Open Library / Apple Books. Você pode cadastrar manualmente com este ISBN.'
+          );
+        }
+      } catch (err) {
+        setLookupError(err instanceof Error ? err.message : 'Não foi possível consultar o ISBN agora.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [existingBooks]
+  );
+
+  const startCamera = useCallback(async () => {
+    if (startingRef.current || !isOpenRef.current) return;
+    startingRef.current = true;
+    setCameraError(null);
+    setCameraStarting(true);
+
+    try {
+      await stopCamera();
+      if (!isOpenRef.current) return;
+
+      const element = document.getElementById(readerId);
+      if (!element) return;
+
+      const instance = new Html5Qrcode(readerId);
+      scannerRef.current = instance;
+
+      const config = {
+        fps: 10,
+        qrbox: { width: 260, height: 150 },
+      };
+
+      const onDecoded = async (decodedText: string) => {
+        await stopCamera();
+        handleSearchCode(decodedText);
+      };
+
+      const onDecodeMiss = () => {
+        // Ignore per-frame decode misses
+      };
+
+      const preferredId = readPreferredCameraId();
+      try {
+        await instance.start(
+          preferredId ? preferredId : { facingMode: 'environment' },
+          config,
+          onDecoded,
+          onDecodeMiss
+        );
+      } catch (firstErr) {
+        // Se o deviceId salvo não existir mais, tenta novamente pela câmera traseira padrão
+        if (preferredId) {
+          savePreferredCameraId(null);
+          await instance.start({ facingMode: 'environment' }, config, onDecoded, onDecodeMiss);
+        } else {
+          throw firstErr;
+        }
+      }
+
+      // Caso o modal tenha sido fechado enquanto a câmera inicializava, encerra imediatamente
+      if (!isOpenRef.current) {
+        await stopCamera();
+        return;
+      }
+
+      setCameraActive(true);
+      setPermissionState('granted');
+      saveAutoStartPreference(true);
+
+      // Memoriza a câmera traseira para abertura mais rápida nas próximas vezes (não pede permissão novamente)
+      if (!preferredId) {
+        try {
+          const cameras = await Html5Qrcode.getCameras();
+          if (cameras && cameras.length > 0) {
+            const backCam =
+              cameras.find((c) => /back|rear|traseir|environment/i.test(c.label)) ||
+              cameras[cameras.length - 1];
+            if (backCam?.id) {
+              savePreferredCameraId(backCam.id);
+            }
+          }
+        } catch {
+          // Ignora falha ao listar câmeras
+        }
+      }
+    } catch (err) {
+      const info = describeCameraError(err);
+      if (info.denied) {
+        setPermissionState('denied');
+        saveAutoStartPreference(false);
+      }
+      setCameraError(info.message);
+      setCameraActive(false);
+      await stopCamera();
+    } finally {
+      startingRef.current = false;
+      setCameraStarting(false);
+    }
+  }, [handleSearchCode, stopCamera]);
 
   useEffect(() => {
+    isOpenRef.current = open;
+
     if (!open) {
-      stopCamera();
+      void stopCamera();
       setLookupError(null);
       setCameraError(null);
       setResult(null);
       setMatchedBook(null);
       setLastScanned(null);
       setManualIsbn('');
+      return;
     }
-    return () => {
-      stopCamera();
+
+    let cancelled = false;
+    let statusRef: PermissionStatus | null = null;
+
+    const handlePermissionChange = () => {
+      if (!statusRef || cancelled) return;
+      const next = statusRef.state as CameraPermissionState;
+      setPermissionState(next);
+      if (next === 'denied') {
+        saveAutoStartPreference(false);
+      } else if (next === 'granted') {
+        saveAutoStartPreference(true);
+      }
     };
-  }, [open]);
 
-  const handleSearchCode = async (rawCode: string, forceRemoteLookup = false) => {
-    const cleaned = cleanIsbn(rawCode);
-    if (!cleaned) return;
-    setLastScanned(cleaned);
-    setManualIsbn(cleaned);
-    setLookupError(null);
-    setResult(null);
+    const checkAndAutoStart = async () => {
+      let state: CameraPermissionState = 'unknown';
 
-    const existing = existingBooks.find(
-      (b) => cleanIsbn(b.isbn) === cleaned || b.isbn.trim().toUpperCase() === rawCode.trim().toUpperCase()
-    );
-    setMatchedBook(existing || null);
-
-    // If book is already in catalog, show it immediately without an unnecessary loading spinner
-    if (existing && !forceRemoteLookup) {
-      return;
-    }
-
-    if (cleaned.length !== 10 && cleaned.length !== 13) {
-      if (!existing) {
-        setLookupError('Código lido não é um ISBN-10 ou ISBN-13. Você pode cadastrá-lo como código interno.');
-      }
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const found = await lookupBookByIsbn(cleaned);
-      if (found) {
-        setResult(found);
-      } else if (!existing) {
-        setLookupError('Livro não encontrado nas bases Google Books / Open Library. Você pode cadastrar manualmente com este ISBN.');
-      }
-    } catch (err) {
-      setLookupError(err instanceof Error ? err.message : 'Não foi possível consultar o ISBN agora.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const startCamera = async () => {
-    setCameraError(null);
-    try {
-      await stopCamera();
-      const instance = new Html5Qrcode(readerId);
-      scannerRef.current = instance;
-      await instance.start(
-        { facingMode: 'environment' },
-        {
-          fps: 10,
-          qrbox: { width: 260, height: 150 },
-        },
-        async (decodedText) => {
-          await stopCamera();
-          handleSearchCode(decodedText);
-        },
-        () => {
-          // Ignore per-frame decode misses
+      if (navigator.permissions && typeof navigator.permissions.query === 'function') {
+        try {
+          const status = await navigator.permissions.query({
+            name: 'camera' as PermissionName,
+          });
+          if (cancelled) return;
+          statusRef = status;
+          state = status.state as CameraPermissionState;
+          status.addEventListener?.('change', handlePermissionChange);
+        } catch {
+          // Safari/Firefox antigos podem não suportar name: 'camera' em Permissions API
+          state = 'unknown';
         }
-      );
-      setCameraActive(true);
-    } catch {
-      setCameraError(
-        'Não foi possível acessar a câmera neste navegador/dispositivo. Verifique as permissões ou digite / use um leitor USB de código de barras abaixo.'
-      );
-      setCameraActive(false);
-    }
-  };
+      }
+
+      if (cancelled) return;
+      setPermissionState(state);
+
+      if (state === 'denied') {
+        saveAutoStartPreference(false);
+        setCameraError(
+          'Acesso à câmera bloqueado pelo navegador. Clique no ícone de cadeado ou câmera na barra de endereços, altere para "Permitir" e recarregue a página.'
+        );
+        return;
+      }
+
+      // Abre automaticamente se a permissão já foi concedida (sem precisar clicar nem pedir novamente)
+      if (state === 'granted' || (state === 'unknown' && readAutoStartPreference())) {
+        await startCamera();
+      }
+    };
+
+    // Pequeno atraso garante que o elemento #ex-libris-barcode-reader já esteja no DOM
+    const timer = window.setTimeout(() => {
+      void checkAndAutoStart();
+    }, 60);
+
+    return () => {
+      cancelled = true;
+      isOpenRef.current = false;
+      window.clearTimeout(timer);
+      statusRef?.removeEventListener?.('change', handlePermissionChange);
+      void stopCamera();
+    };
+  }, [open, startCamera, stopCamera]);
 
   if (!open) return null;
 
   const sampleIsbns = [
     { label: 'O Pequeno Príncipe', isbn: '9788522031443' },
     { label: 'O Alquimista', isbn: '9788576653721' },
-    { label: 'Dom Quixote', isbn: '9788535916430' },
+    { label: 'Mãos de cavalo', isbn: '9788535916430' },
   ];
 
   return (
@@ -178,7 +389,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
           </div>
           <button
             onClick={() => {
-              stopCamera();
+              void stopCamera();
               onClose();
             }}
             className="p-2 rounded-lg hover:bg-[#EFE9DE] text-[#4B534E] transition-colors cursor-pointer"
@@ -196,30 +407,44 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
             {!cameraActive && (
               <div className="p-6 flex flex-col items-center gap-3">
                 <div className="w-12 h-12 rounded-full bg-white/10 text-[#F5EBD6] flex items-center justify-center">
-                  <Camera className="w-6 h-6" />
+                  {cameraStarting ? (
+                    <Loader2 className="w-6 h-6 animate-spin" />
+                  ) : (
+                    <Camera className="w-6 h-6" />
+                  )}
                 </div>
                 <div className="max-w-xs">
                   <p className="text-sm font-medium text-[#FAF6EE]">
-                    Leitor óptico pela câmera
+                    {cameraStarting ? 'Abrindo câmera...' : 'Leitor óptico pela câmera'}
                   </p>
                   <p className="text-xs text-[#C6C2B9] mt-1">
-                    Aponte para o código de barras EAN-13 na contracapa do livro ou para um QR Code da sua estante.
+                    {permissionState === 'granted'
+                      ? 'Permissão já liberada neste navegador — toque abaixo se quiser reabrir a leitura.'
+                      : 'Aponte para o código de barras EAN-13 na contracapa do livro ou para um QR Code da sua estante.'}
                   </p>
+                  {permissionState === 'prompt' && (
+                    <p className="text-[11px] text-[#E5C9A8] mt-2 leading-relaxed">
+                      Dica: ao autorizar, escolha &ldquo;Permitir enquanto visita o site&rdquo; ou
+                      &ldquo;Sempre permitir&rdquo; — nas próximas vezes a câmera abrirá automaticamente.
+                    </p>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  onClick={startCamera}
-                  className="mt-1 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#B85C38] hover:bg-[#97482A] text-white text-sm font-medium transition-colors cursor-pointer"
-                >
-                  <Camera className="w-4 h-4" />
-                  Ativar câmera
-                </button>
+                {!cameraStarting && (
+                  <button
+                    type="button"
+                    onClick={() => void startCamera()}
+                    className="mt-1 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#B85C38] hover:bg-[#97482A] text-white text-sm font-medium transition-colors cursor-pointer"
+                  >
+                    <Camera className="w-4 h-4" />
+                    Ativar câmera
+                  </button>
+                )}
               </div>
             )}
             {cameraActive && (
               <button
                 type="button"
-                onClick={stopCamera}
+                onClick={() => void stopCamera()}
                 className="mb-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-medium cursor-pointer"
               >
                 <CameraOff className="w-3.5 h-3.5" />
@@ -239,7 +464,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              handleSearchCode(manualIsbn);
+              void handleSearchCode(manualIsbn);
             }}
             className="space-y-2"
           >
@@ -273,7 +498,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                 <button
                   key={s.isbn}
                   type="button"
-                  onClick={() => handleSearchCode(s.isbn)}
+                  onClick={() => void handleSearchCode(s.isbn)}
                   className="text-[11px] px-2 py-0.5 rounded-full bg-[#EFE9DE] hover:bg-[#E2D9C9] text-[#4B534E] transition-colors cursor-pointer"
                 >
                   {s.label}
@@ -315,7 +540,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
               {!result && (
                 <button
                   type="button"
-                  onClick={() => handleSearchCode(matchedBook.isbn, true)}
+                  onClick={() => void handleSearchCode(matchedBook.isbn, true)}
                   disabled={loading}
                   className="text-[11px] font-medium text-[#24473A] hover:underline inline-flex items-center gap-1 cursor-pointer"
                 >
@@ -353,7 +578,13 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                   <h4 className="font-display text-base font-semibold leading-snug text-[#1D221F]">
                     {result.title}
                   </h4>
-                  <p className="text-sm text-[#4B534E]">{result.author}</p>
+                  <p className="text-sm text-[#4B534E]">
+                    {result.author || (
+                      <span className="text-[#9A6315] italic text-xs">
+                        Autor não informado pela base — complete no formulário
+                      </span>
+                    )}
+                  </p>
                   <div className="flex flex-wrap gap-2 pt-1 text-[11px] text-[#767E78]">
                     {result.publisher && <span>{result.publisher}</span>}
                     {result.year && <span>• {result.year}</span>}

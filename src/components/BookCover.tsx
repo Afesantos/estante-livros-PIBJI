@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Book } from '../types';
 
 interface BookCoverProps {
@@ -9,6 +9,10 @@ interface BookCoverProps {
 
 export const BookCover: React.FC<BookCoverProps> = ({ book, size = 'md', className = '' }) => {
   const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [book.coverUrl]);
 
   const dims =
     size === 'sm'

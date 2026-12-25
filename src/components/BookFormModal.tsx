@@ -275,7 +275,7 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
       if (!data) {
         setFetchMsg({
           type: 'err',
-          text: 'Não encontrado no Google Books / Open Library. Preencha manualmente.',
+          text: 'Não encontrado na BrasilAPI / Google Books / Open Library / Apple Books. Preencha manualmente.',
         });
         return;
       }
@@ -291,7 +291,16 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
       if (data.synopsis) setSynopsis(data.synopsis);
       setIsbn(data.isbn);
       setSpineColor(pickSpineColor(data.title));
-      setFetchMsg({ type: 'ok', text: `Dados obtidos via ${data.source}.` });
+      const missing: string[] = [];
+      if (!data.author) missing.push('autor');
+      if (!data.coverUrl) missing.push('capa');
+      setFetchMsg({
+        type: 'ok',
+        text:
+          missing.length > 0
+            ? `Dados obtidos via ${data.source} (sem ${missing.join(' e ')} nas bases — complete manualmente se quiser).`
+            : `Dados obtidos via ${data.source}.`,
+      });
     } catch (err) {
       setFetchMsg({
         type: 'err',
