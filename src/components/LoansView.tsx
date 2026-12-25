@@ -92,32 +92,32 @@ export const LoansView: React.FC<LoansViewProps> = ({
   return (
     <div className="space-y-5">
       {/* KPI cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-xl p-4">
-          <div className="flex items-center justify-between text-xs text-[#767E78] font-medium">
-            <span>Emprestados agora</span>
-            <Clock className="w-4 h-4 text-[#B85C38]" />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+        <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-xl p-3 sm:p-4 min-w-0">
+          <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs text-[#767E78] font-medium">
+            <span className="truncate">Emprestados agora</span>
+            <Clock className="w-4 h-4 text-[#B85C38] shrink-0" />
           </div>
-          <p className="font-display text-3xl font-semibold text-[#1D221F] mt-1">
+          <p className="font-display text-2xl sm:text-3xl font-semibold text-[#1D221F] mt-1">
             {activeLoans.length}
           </p>
         </div>
 
         <div
-          className={`border rounded-xl p-4 ${
+          className={`border rounded-xl p-3 sm:p-4 min-w-0 ${
             overdueCount > 0
               ? 'bg-[#FBE9E7] border-[#E4B4AD]'
               : 'bg-[#FFFDF9] border-[#E2D9C9]'
           }`}
         >
-          <div className="flex items-center justify-between text-xs font-medium text-[#767E78]">
-            <span className={overdueCount > 0 ? 'text-[#9A2E26]' : ''}>Atrasados</span>
+          <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs font-medium text-[#767E78]">
+            <span className={`truncate ${overdueCount > 0 ? 'text-[#9A2E26]' : ''}`}>Atrasados</span>
             <AlertCircle
-              className={`w-4 h-4 ${overdueCount > 0 ? 'text-[#B4372F]' : 'text-[#767E78]'}`}
+              className={`w-4 h-4 shrink-0 ${overdueCount > 0 ? 'text-[#B4372F]' : 'text-[#767E78]'}`}
             />
           </div>
           <p
-            className={`font-display text-3xl font-semibold mt-1 ${
+            className={`font-display text-2xl sm:text-3xl font-semibold mt-1 ${
               overdueCount > 0 ? 'text-[#9A2E26]' : 'text-[#1D221F]'
             }`}
           >
@@ -125,32 +125,32 @@ export const LoansView: React.FC<LoansViewProps> = ({
           </p>
         </div>
 
-        <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-xl p-4">
-          <div className="flex items-center justify-between text-xs text-[#767E78] font-medium">
-            <span>Vencem em até 3d</span>
-            <CalendarPlus className="w-4 h-4 text-[#C48A3A]" />
+        <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-xl p-3 sm:p-4 min-w-0">
+          <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs text-[#767E78] font-medium">
+            <span className="truncate">Vencem em até 3d</span>
+            <CalendarPlus className="w-4 h-4 text-[#C48A3A] shrink-0" />
           </div>
-          <p className="font-display text-3xl font-semibold text-[#875813] mt-1">{dueSoonCount}</p>
+          <p className="font-display text-2xl sm:text-3xl font-semibold text-[#875813] mt-1">{dueSoonCount}</p>
         </div>
 
-        <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-xl p-4">
-          <div className="flex items-center justify-between text-xs text-[#767E78] font-medium">
-            <span>Devolvidos (histórico)</span>
-            <CheckCircle2 className="w-4 h-4 text-[#24473A]" />
+        <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-xl p-3 sm:p-4 min-w-0">
+          <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs text-[#767E78] font-medium">
+            <span className="truncate">Devolvidos</span>
+            <CheckCircle2 className="w-4 h-4 text-[#24473A] shrink-0" />
           </div>
-          <p className="font-display text-3xl font-semibold text-[#24473A] mt-1">
+          <p className="font-display text-2xl sm:text-3xl font-semibold text-[#24473A] mt-1">
             {returnedLoans.length}
           </p>
         </div>
       </div>
 
       {/* Controls */}
-      <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-[#F6F2EA] border border-[#E2D9C9] w-fit">
+      <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-[#F6F2EA] border border-[#E2D9C9] w-full sm:w-fit">
           <button
             type="button"
             onClick={() => setSubTab('ativos')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+            className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
               subTab === 'ativos'
                 ? 'bg-white text-[#1D221F] shadow-xs'
                 : 'text-[#767E78] hover:text-[#1D221F]'
@@ -162,7 +162,7 @@ export const LoansView: React.FC<LoansViewProps> = ({
           <button
             type="button"
             onClick={() => setSubTab('historico')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+            className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
               subTab === 'historico'
                 ? 'bg-white text-[#1D221F] shadow-xs'
                 : 'text-[#767E78] hover:text-[#1D221F]'
@@ -173,7 +173,7 @@ export const LoansView: React.FC<LoansViewProps> = ({
           </button>
         </div>
 
-        <div className="flex items-center gap-2 flex-1 sm:justify-end">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1 sm:justify-end">
           <div className="relative flex-1 sm:max-w-xs">
             <Search className="w-4 h-4 text-[#767E78] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -187,7 +187,7 @@ export const LoansView: React.FC<LoansViewProps> = ({
           <button
             type="button"
             onClick={onOpenNewLoan}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#B85C38] hover:bg-[#97482A] text-white text-xs font-medium shrink-0 cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#B85C38] hover:bg-[#97482A] text-white text-xs font-medium shrink-0 cursor-pointer"
           >
             <HandHeart className="w-3.5 h-3.5" />
             Novo empréstimo
@@ -244,7 +244,7 @@ export const LoansView: React.FC<LoansViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onSelectBook(book)}
-                          className="font-display font-semibold text-base text-[#1D221F] hover:text-[#97482A] text-left truncate cursor-pointer"
+                          className="font-display font-semibold text-base text-[#1D221F] hover:text-[#97482A] text-left break-words cursor-pointer"
                         >
                           {book.title}
                         </button>
@@ -312,11 +312,11 @@ export const LoansView: React.FC<LoansViewProps> = ({
                 </div>
 
                 {!loan.returnedAt && (
-                  <div className="flex items-center gap-2 shrink-0 self-end md:self-center">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0 self-stretch sm:self-end md:self-center">
                     <button
                       type="button"
                       onClick={() => onExtendLoan(loan.id, 7)}
-                      className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] text-xs font-medium text-[#4B534E] cursor-pointer"
+                      className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] text-xs font-medium text-[#4B534E] cursor-pointer"
                       title="Adicionar 7 dias ao prazo"
                     >
                       <CalendarPlus className="w-3.5 h-3.5" />
@@ -325,7 +325,7 @@ export const LoansView: React.FC<LoansViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onReturnLoan(loan.id)}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#24473A] hover:bg-[#1B362C] text-white text-xs font-medium cursor-pointer"
+                      className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#24473A] hover:bg-[#1B362C] text-white text-xs font-medium cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       Registrar devolução

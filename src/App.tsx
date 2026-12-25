@@ -438,18 +438,18 @@ export function App() {
     <div className="min-h-screen paper-texture flex flex-col">
       {/* Top Header */}
       <header className="sticky top-0 z-30 bg-[#FFFDF9]/92 backdrop-blur-md border-b border-[#E2D9C9] no-print">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
           {/* Brand */}
           <button
             type="button"
             onClick={() => setActiveTab('catalogo')}
-            className="flex items-center gap-2.5 text-left cursor-pointer shrink-0"
+            className="flex items-center gap-2 sm:gap-2.5 text-left cursor-pointer shrink-0 min-w-0"
           >
-            <div className="w-9 h-9 rounded-xl bg-[#24473A] text-[#FAF6EE] flex items-center justify-center shadow-xs">
-              <BookMarked className="w-5 h-5" />
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#24473A] text-[#FAF6EE] flex items-center justify-center shadow-xs shrink-0">
+              <BookMarked className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
-            <div className="leading-tight">
-              <h1 className="font-display text-xl font-semibold tracking-tight text-[#1D221F]">
+            <div className="leading-tight min-w-0">
+              <h1 className="font-display text-lg sm:text-xl font-semibold tracking-tight text-[#1D221F] truncate">
                 Ex Libris
               </h1>
               <p className="text-[10px] uppercase tracking-[0.16em] text-[#767E78] font-medium hidden sm:block">
@@ -495,12 +495,13 @@ export function App() {
           </nav>
 
           {/* Primary Actions */}
-          <div className="flex items-center gap-1.5 lg:gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 lg:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setScannerOpen(true)}
-              className="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] text-[#1D221F] text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 p-2 sm:px-2.5 lg:px-3 sm:py-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] text-[#1D221F] text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer"
               title="Escanear código de barras / ISBN"
+              aria-label="Escanear código de barras / ISBN"
             >
               <ScanBarcode className="w-4 h-4 text-[#B85C38] shrink-0" />
               <span className="hidden sm:inline">Escanear</span>
@@ -514,7 +515,8 @@ export function App() {
                 setPrefillIsbn(undefined);
                 setBookFormOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3 lg:px-3.5 py-2 rounded-xl bg-[#B85C38] hover:bg-[#97482A] text-white text-xs font-semibold whitespace-nowrap shrink-0 shadow-xs transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 p-2 sm:px-3 lg:px-3.5 sm:py-2 rounded-xl bg-[#B85C38] hover:bg-[#97482A] text-white text-xs font-semibold whitespace-nowrap shrink-0 shadow-xs transition-colors cursor-pointer"
+              aria-label="Novo livro"
             >
               <Plus className="w-4 h-4 shrink-0" />
               <span className="hidden sm:inline">Novo livro</span>
@@ -523,8 +525,9 @@ export function App() {
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
-              className="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] text-[#1D221F] text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 p-2 sm:px-2.5 lg:px-3 sm:py-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] text-[#1D221F] text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer"
               title="Configuração"
+              aria-label="Configuração"
             >
               <Settings className="w-4 h-4 text-[#24473A] shrink-0" />
               <span className="hidden lg:inline">Configuração</span>
@@ -603,7 +606,7 @@ export function App() {
         </div>
 
         {/* Mobile Tab Strip */}
-        <nav className="md:hidden border-t border-[#EFE9DE] bg-[#FBF7F0] px-2 py-1.5 grid grid-cols-4 gap-1">
+        <nav className="md:hidden border-t border-[#EFE9DE] bg-[#FBF7F0] px-1.5 py-1.5 grid grid-cols-4 gap-1">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -612,21 +615,23 @@ export function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`relative flex flex-col items-center justify-center py-1.5 rounded-lg text-[10px] font-medium cursor-pointer ${
+                className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-lg text-[10px] font-medium min-w-0 cursor-pointer ${
                   active ? 'bg-white text-[#1D221F] shadow-xs' : 'text-[#767E78]'
                 }`}
               >
-                <Icon className={`w-4 h-4 mb-0.5 ${active ? 'text-[#B85C38]' : ''}`} />
-                <span>{item.shortLabel}</span>
-                {item.badge !== undefined && (
-                  <span
-                    className={`absolute top-1 right-2.5 w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center ${
-                      item.badgeAlert ? 'bg-[#B4372F] text-white' : 'bg-[#B85C38] text-white'
-                    }`}
-                  >
-                    {item.badge}
-                  </span>
-                )}
+                <span className="relative inline-flex items-center justify-center mb-0.5">
+                  <Icon className={`w-4 h-4 ${active ? 'text-[#B85C38]' : ''}`} />
+                  {item.badge !== undefined && (
+                    <span
+                      className={`absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-bold flex items-center justify-center ${
+                        item.badgeAlert ? 'bg-[#B4372F] text-white' : 'bg-[#B85C38] text-white'
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </span>
+                <span className="truncate max-w-full">{item.shortLabel}</span>
               </button>
             );
           })}
@@ -634,7 +639,7 @@ export function App() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-8">
         {activeTab === 'catalogo' && (
           <CatalogView
             books={data.books}
@@ -793,7 +798,7 @@ export function App() {
       {/* Toast Notification */}
       {toast && (
         <div
-          className={`fixed bottom-5 right-5 z-[60] flex items-center gap-2 px-4 py-3 rounded-xl shadow-lg border text-xs font-medium no-print transition-all ${
+          className={`fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-sm z-[60] flex items-center gap-2 px-4 py-3 rounded-xl shadow-lg border text-xs font-medium no-print transition-all ${
             toast.type === 'err'
               ? 'bg-[#9A2E26] text-white border-[#7D241E]'
               : 'bg-[#1D221F] text-[#FAF6EE] border-[#363E39]'

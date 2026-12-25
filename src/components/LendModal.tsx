@@ -64,12 +64,12 @@ export const LendModal: React.FC<LendModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1D221F]/55 backdrop-blur-[2px] p-4 no-print">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1D221F]/55 backdrop-blur-[2px] p-2.5 sm:p-4 no-print">
       <form
         onSubmit={handleSubmit}
-        className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-2xl shadow-2xl w-full max-w-md overflow-hidden"
+        className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-2xl shadow-2xl w-full max-w-md max-h-[92vh] flex flex-col overflow-hidden"
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#E2D9C9] bg-[#FBF7F0]">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-[#E2D9C9] bg-[#FBF7F0] shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-[#B85C38]/15 text-[#B85C38] flex items-center justify-center">
               <HandHeart className="w-4 h-4" />
@@ -87,7 +87,7 @@ export const LendModal: React.FC<LendModalProps> = ({
           </button>
         </div>
 
-        <div className="p-6 space-y-4">
+        <div className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1">
           {!book && (
             <div>
               <label className="block text-xs font-medium text-[#4B534E] mb-1">
@@ -149,7 +149,7 @@ export const LendModal: React.FC<LendModalProps> = ({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-[#4B534E] mb-1">Data do empréstimo</label>
               <input
@@ -173,7 +173,7 @@ export const LendModal: React.FC<LendModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 text-[11px] text-[#767E78]">
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#767E78]">
             <Calendar className="w-3.5 h-3.5" />
             <span>Prazo rápido:</span>
             {[7, 15, 30, 60].map((d) => (
@@ -200,7 +200,7 @@ export const LendModal: React.FC<LendModalProps> = ({
           </div>
         </div>
 
-        <div className="px-6 py-4 border-t border-[#E2D9C9] bg-[#FBF7F0] flex items-center justify-end gap-2">
+        <div className="px-4 sm:px-6 py-3 sm:py-4 border-t border-[#E2D9C9] bg-[#FBF7F0] flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 shrink-0">
           <button
             type="button"
             onClick={onClose}

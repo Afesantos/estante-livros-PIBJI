@@ -350,13 +350,13 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1D221F]/55 backdrop-blur-[2px] p-4 no-print">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1D221F]/55 backdrop-blur-[2px] p-2.5 sm:p-4 no-print">
       <form
         onSubmit={handleSubmit}
         className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[92vh]"
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#E2D9C9] bg-[#FBF7F0]">
+        <div className="flex items-center justify-between gap-2 px-4 sm:px-6 py-3 sm:py-4 border-b border-[#E2D9C9] bg-[#FBF7F0] shrink-0">
           <div>
             <h2 className="font-display text-xl font-semibold text-[#1D221F]">
               {editingBook ? 'Editar livro' : 'Registrar novo livro'}
@@ -375,10 +375,10 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
         </div>
 
         {/* Form Body */}
-        <div className="p-6 overflow-y-auto space-y-5">
+        <div className="p-4 sm:p-6 overflow-y-auto space-y-4 sm:space-y-5 flex-1">
           {/* ISBN Lookup strip */}
-          <div className="p-4 rounded-xl bg-[#F6F2EA] border border-[#E2D9C9] space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
+          <div className="p-3 sm:p-4 rounded-xl bg-[#F6F2EA] border border-[#E2D9C9] space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-xs font-semibold uppercase tracking-wider text-[#4B534E]">
                 Código de Barras / ISBN
               </label>
@@ -404,7 +404,7 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
                 </button>
               </div>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-col sm:flex-row gap-2">
               <input
                 ref={isbnInputRef}
                 type="text"
@@ -417,14 +417,14 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
                     handleAutoFillByIsbn();
                   }
                 }}
-                placeholder="Ex: 9788535914849 (bipe com scanner USB ou digite)"
-                className="flex-1 px-3 py-2 rounded-lg border border-[#D8CEBC] bg-white font-mono text-sm focus:outline-none focus:ring-2 focus:ring-[#24473A]/30"
+                placeholder="Ex: 9788535914849"
+                className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-[#D8CEBC] bg-white font-mono text-sm focus:outline-none focus:ring-2 focus:ring-[#24473A]/30"
               />
               <button
                 type="button"
                 onClick={handleAutoFillByIsbn}
                 disabled={fetching}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#24473A] hover:bg-[#1B362C] text-white text-xs font-medium disabled:opacity-60 cursor-pointer shrink-0"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#24473A] hover:bg-[#1B362C] text-white text-xs font-medium disabled:opacity-60 cursor-pointer shrink-0"
               >
                 {fetching ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -568,8 +568,8 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
                 </span>
               )}
             </div>
-            <div className={`grid grid-cols-1 gap-3 ${editingBook ? 'sm:grid-cols-3' : 'sm:grid-cols-4'}`}>
-              <div>
+            <div className={`grid gap-3 ${editingBook ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2 sm:grid-cols-4'}`}>
+              <div className="col-span-2 sm:col-span-1">
                 <div className="flex items-center justify-between gap-2 mb-1">
                   <label className="block text-[11px] font-medium text-[#767E78]">Estante</label>
                   {onCreateShelf && (
@@ -696,7 +696,7 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
               </p>
             )}
             {conflictingBook && (
-              <div className="flex items-center justify-between gap-2 text-xs text-[#875813] bg-[#F7EFE0] border border-[#E5C9A8] rounded-lg px-3 py-2">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#875813] bg-[#F7EFE0] border border-[#E5C9A8] rounded-lg px-3 py-2">
                 <span className="flex items-center gap-1.5">
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                   Posição ocupada por “{conflictingBook.title}”.
@@ -828,7 +828,7 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-[#E2D9C9] bg-[#FBF7F0] flex items-center justify-end gap-2.5">
+        <div className="px-4 sm:px-6 py-3 sm:py-4 border-t border-[#E2D9C9] bg-[#FBF7F0] flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 sm:gap-2.5 shrink-0">
           <button
             type="button"
             onClick={onClose}

@@ -123,7 +123,7 @@ export const LabelsView: React.FC<LabelsViewProps> = ({
     <div className="grid grid-cols-1 min-[960px]:grid-cols-12 gap-6 items-start">
       {/* Configuration sidebar (hidden on print) */}
       <aside className="min-[960px]:col-span-4 space-y-4 no-print">
-        <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-2xl p-5 space-y-5 shadow-xs">
+        <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-2xl p-4 sm:p-5 space-y-5 shadow-xs">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-[#B85C38]/15 text-[#B85C38] flex items-center justify-center">
               <Tag className="w-4 h-4" />
@@ -361,7 +361,7 @@ export const LabelsView: React.FC<LabelsViewProps> = ({
           </span>
         </div>
 
-        <div className="print-sheet bg-white border border-[#D8CEBC] rounded-2xl shadow-lg p-6 sm:p-8 min-h-[760px]">
+        <div className="print-sheet bg-white border border-[#D8CEBC] rounded-2xl shadow-lg p-3 sm:p-8 min-h-[380px] sm:min-h-[760px]">
           {template === 'prateleira' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {blankSlots.map((n) => (
@@ -403,10 +403,10 @@ export const LabelsView: React.FC<LabelsViewProps> = ({
                     </span>
                   </div>
                   {showQr && (
-                    <div className="p-3 flex items-center justify-center border-l border-[#EFE9DE] shrink-0">
+                    <div className="p-2 sm:p-3 flex items-center justify-center border-l border-[#EFE9DE] shrink-0">
                       <QrCodeDisplay
                         value={JSON.stringify({ shelf: shelf.code, level, label })}
-                        size={68}
+                        size={60}
                         darkColor={shelf.accentColor}
                       />
                     </div>
@@ -423,7 +423,7 @@ export const LabelsView: React.FC<LabelsViewProps> = ({
               <p className="text-xs mt-1">As etiquetas aparecerão organizadas aqui para impressão.</p>
             </div>
           ) : template === 'lombada' ? (
-            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-2.5 sm:gap-3">
               {blankSlots.map((n) => (
                 <div
                   key={`blank-${n}`}
@@ -514,8 +514,8 @@ export const LabelsView: React.FC<LabelsViewProps> = ({
                           </div>
                         </div>
 
-                        <div className="flex items-end justify-between gap-2 pt-1.5 border-t border-[#EFE9DE]">
-                          <div className="overflow-hidden flex-1">
+                        <div className="flex flex-wrap sm:flex-nowrap items-end justify-between gap-2 pt-1.5 border-t border-[#EFE9DE]">
+                          <div className="overflow-x-auto max-w-full flex-1 min-w-0">
                             {showBarcode ? (
                               <BarcodeDisplay
                                 value={book.isbn}

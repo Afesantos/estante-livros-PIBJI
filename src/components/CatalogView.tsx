@@ -202,7 +202,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   ];
 
   const renderGrid = (items: Book[]) => (
-    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-5">
+    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-5">
       {items.map((book) => {
         const loan = getActiveLoan(book.id, loans);
         const overdue = loan ? isLoanOverdue(loan) : false;
@@ -213,10 +213,10 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
           <article
             key={book.id}
             onClick={() => onSelectBook(book)}
-            className="group bg-[#FFFDF9] border border-[#E2D9C9] hover:border-[#B85C38]/60 rounded-xl p-3 flex flex-col gap-2.5 transition-all hover:-translate-y-0.5 hover:shadow-md cursor-pointer"
+            className="group bg-[#FFFDF9] border border-[#E2D9C9] hover:border-[#B85C38]/60 rounded-xl p-2.5 sm:p-3 flex flex-col gap-2 sm:gap-2.5 min-w-0 transition-all hover:-translate-y-0.5 hover:shadow-md cursor-pointer"
           >
             {/* Top metadata strip above cover (keeps cover art unobstructed) */}
-            <div className="flex items-center justify-between gap-1.5">
+            <div className="flex items-center justify-between gap-1 min-w-0 flex-wrap">
               <button
                 type="button"
                 onClick={(e) => {
@@ -224,10 +224,10 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   onLocateBook(book);
                 }}
                 title="Localizar na estante visual"
-                className="px-1.5 py-0.5 rounded bg-[#F6F2EA] hover:bg-[#24473A] text-[#24473A] hover:text-[#FAF6EE] border border-[#E2D9C9] font-mono text-[10px] font-semibold transition-colors flex items-center gap-1 shrink-0 cursor-pointer"
+                className="px-1.5 py-0.5 rounded bg-[#F6F2EA] hover:bg-[#24473A] text-[#24473A] hover:text-[#FAF6EE] border border-[#E2D9C9] font-mono text-[10px] font-semibold transition-colors flex items-center gap-0.5 sm:gap-1 max-w-full truncate cursor-pointer"
               >
                 <MapPin className="w-2.5 h-2.5 shrink-0" />
-                {loc}
+                <span className="truncate">{loc}</span>
               </button>
               {loan ? (
                 <span
@@ -297,12 +297,12 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
           <article
             key={book.id}
             onClick={() => onSelectBook(book)}
-            className="bg-[#FFFDF9] border border-[#E2D9C9] hover:border-[#B85C38]/50 rounded-xl p-3.5 flex items-center gap-4 transition-all hover:shadow-sm cursor-pointer"
+            className="bg-[#FFFDF9] border border-[#E2D9C9] hover:border-[#B85C38]/50 rounded-xl p-3 sm:p-3.5 flex items-start sm:items-center gap-3 sm:gap-4 transition-all hover:shadow-sm cursor-pointer"
           >
             <BookCover book={book} size="sm" className="shrink-0" />
             <div className="flex-1 min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="font-display font-semibold text-base text-[#1D221F] truncate">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <h3 className="font-display font-semibold text-sm sm:text-base text-[#1D221F] max-w-full truncate">
                   {book.title}
                 </h3>
                 <span
@@ -322,12 +322,51 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   </span>
                 )}
               </div>
-              <p className="text-sm text-[#4B534E] truncate">{book.author}</p>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1 text-[11px] text-[#767E78]">
+              <p className="text-xs sm:text-sm text-[#4B534E] truncate">{book.author}</p>
+              <div className="flex flex-wrap items-center gap-x-2 sm:gap-x-3 gap-y-0.5 mt-1 text-[11px] text-[#767E78]">
                 <span>{book.genre}</span>
                 {book.year && <span>• {book.year}</span>}
                 {book.pages && <span>• {book.pages} págs.</span>}
-                <span className="font-mono">• {book.isbn}</span>
+                <span className="font-mono break-all">• {book.isbn}</span>
+              </div>
+              {/* Mobile location + quick action row */}
+              <div className="flex sm:hidden items-center flex-wrap gap-2 mt-2.5">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onLocateBook(book);
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#F6F2EA] border border-[#E2D9C9] text-[#24473A] font-mono text-[11px] font-medium cursor-pointer"
+                >
+                  <MapPin className="w-3 h-3 text-[#B85C38]" />
+                  {loc}
+                </button>
+                {loan ? (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onReturnLoan(loan.id);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#24473A] text-white text-[11px] font-medium cursor-pointer"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    Devolver
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenLend(book);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#D8CEBC] bg-white text-[#4B534E] text-[11px] font-medium cursor-pointer"
+                  >
+                    <HandHeart className="w-3 h-3" />
+                    Emprestar
+                  </button>
+                )}
               </div>
             </div>
 
@@ -468,55 +507,55 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   return (
     <div className="space-y-5">
       {/* Compact Stats Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-xl px-4 py-3 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] uppercase tracking-wider text-[#767E78] font-medium">Total no acervo</p>
-            <p className="font-display text-2xl font-semibold text-[#1D221F] mt-0.5">{counts.todos}</p>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
+        <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <p className="text-[10px] sm:text-[11px] uppercase tracking-wider text-[#767E78] font-medium truncate">Total no acervo</p>
+            <p className="font-display text-xl sm:text-2xl font-semibold text-[#1D221F] mt-0.5">{counts.todos}</p>
           </div>
-          <div className="w-9 h-9 rounded-lg bg-[#EFE9DE] text-[#24473A] flex items-center justify-center">
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#EFE9DE] text-[#24473A] flex items-center justify-center shrink-0">
             <BookOpen className="w-4 h-4" />
           </div>
         </div>
-        <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-xl px-4 py-3 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] uppercase tracking-wider text-[#767E78] font-medium">Livros lidos</p>
-            <p className="font-display text-2xl font-semibold text-[#24473A] mt-0.5">
-              {counts.lido}
-              <span className="text-xs font-sans font-normal text-[#767E78] ml-1.5">
+        <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <p className="text-[10px] sm:text-[11px] uppercase tracking-wider text-[#767E78] font-medium truncate">Livros lidos</p>
+            <p className="font-display text-xl sm:text-2xl font-semibold text-[#24473A] mt-0.5 flex flex-wrap items-baseline gap-x-1">
+              <span>{counts.lido}</span>
+              <span className="text-[11px] sm:text-xs font-sans font-normal text-[#767E78]">
                 ({counts.todos ? Math.round((counts.lido / counts.todos) * 100) : 0}%)
               </span>
             </p>
           </div>
-          <div className="w-9 h-9 rounded-lg bg-[#E3ECE7] text-[#24473A] flex items-center justify-center">
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#E3ECE7] text-[#24473A] flex items-center justify-center shrink-0">
             <Star className="w-4 h-4" />
           </div>
         </div>
-        <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-xl px-4 py-3 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] uppercase tracking-wider text-[#767E78] font-medium">Não lidos / Fila</p>
-            <p className="font-display text-2xl font-semibold text-[#4B534E] mt-0.5">
+        <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <p className="text-[10px] sm:text-[11px] uppercase tracking-wider text-[#767E78] font-medium truncate">Não lidos / Fila</p>
+            <p className="font-display text-xl sm:text-2xl font-semibold text-[#4B534E] mt-0.5">
               {counts.nao_lido + counts.lendo}
             </p>
           </div>
-          <div className="w-9 h-9 rounded-lg bg-[#F7EFE0] text-[#875813] flex items-center justify-center">
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#F7EFE0] text-[#875813] flex items-center justify-center shrink-0">
             <Layers className="w-4 h-4" />
           </div>
         </div>
-        <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-xl px-4 py-3 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] uppercase tracking-wider text-[#767E78] font-medium">Emprestados</p>
-            <p className="font-display text-2xl font-semibold text-[#B85C38] mt-0.5">
-              {counts.emprestado}
+        <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <p className="text-[10px] sm:text-[11px] uppercase tracking-wider text-[#767E78] font-medium truncate">Emprestados</p>
+            <p className="font-display text-xl sm:text-2xl font-semibold text-[#B85C38] mt-0.5 flex flex-wrap items-baseline gap-x-1">
+              <span>{counts.emprestado}</span>
               {counts.atrasado > 0 && (
-                <span className="text-[11px] font-sans font-semibold text-[#9A2E26] ml-1.5">
+                <span className="text-[10px] sm:text-[11px] font-sans font-semibold text-[#9A2E26]">
                   ({counts.atrasado} atras.)
                 </span>
               )}
             </p>
           </div>
           <div
-            className={`w-9 h-9 rounded-lg flex items-center justify-center ${
+            className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center shrink-0 ${
               counts.atrasado > 0 ? 'bg-[#FBE9E7] text-[#9A2E26]' : 'bg-[#B85C38]/12 text-[#B85C38]'
             }`}
           >
@@ -526,15 +565,15 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
       </div>
 
       {/* Search & Controls Panel */}
-      <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-2xl p-4 space-y-3.5 shadow-xs">
-        <div className="flex flex-col lg:flex-row gap-3">
-          <div className="relative flex-1">
+      <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-2xl p-3 sm:p-4 space-y-3 sm:space-y-3.5 shadow-xs">
+        <div className="flex flex-col lg:flex-row gap-2.5 sm:gap-3">
+          <div className="relative flex-1 min-w-0">
             <Search className="w-4 h-4 text-[#767E78] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Pesquisar por título, autor, ISBN, gênero, localização (ex: A · P1) ou pessoa..."
+              placeholder="Buscar título, autor, ISBN ou local..."
               className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-[#D8CEBC] bg-[#FBF7F0] focus:bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#24473A]/25 focus:border-[#24473A] transition-colors"
             />
             {search && (
@@ -549,12 +588,12 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 min-w-0">
             {/* Shelf filter */}
             <select
               value={shelfFilter}
               onChange={(e) => setShelfFilter(e.target.value)}
-              className="px-3 py-2.5 rounded-xl border border-[#D8CEBC] bg-white text-xs font-medium text-[#1D221F] focus:outline-none cursor-pointer"
+              className="w-full sm:w-auto min-w-0 px-2.5 sm:px-3 py-2.5 rounded-xl border border-[#D8CEBC] bg-white text-xs font-medium text-[#1D221F] focus:outline-none cursor-pointer"
               aria-label="Filtrar por estante"
             >
               <option value="todas">Todas as estantes</option>
@@ -569,7 +608,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             <select
               value={genreFilter}
               onChange={(e) => setGenreFilter(e.target.value)}
-              className="px-3 py-2.5 rounded-xl border border-[#D8CEBC] bg-white text-xs font-medium text-[#1D221F] focus:outline-none cursor-pointer"
+              className="w-full sm:w-auto min-w-0 px-2.5 sm:px-3 py-2.5 rounded-xl border border-[#D8CEBC] bg-white text-xs font-medium text-[#1D221F] focus:outline-none cursor-pointer"
               aria-label="Filtrar por gênero"
             >
               <option value="todos">Todos os gêneros</option>
@@ -581,12 +620,12 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             </select>
 
             {/* Sort select */}
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[#D8CEBC] bg-white">
-              <ArrowUpDown className="w-3.5 h-3.5 text-[#767E78]" />
+            <div className="w-full sm:w-auto min-w-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[#D8CEBC] bg-white">
+              <ArrowUpDown className="w-3.5 h-3.5 text-[#767E78] shrink-0" />
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
-                className="text-xs font-medium text-[#1D221F] bg-transparent focus:outline-none py-1 cursor-pointer"
+                className="flex-1 min-w-0 text-xs font-medium text-[#1D221F] bg-transparent focus:outline-none py-1 cursor-pointer"
                 aria-label="Ordenar por"
               >
                 <option value="titulo_asc">Ordem alfabética (A–Z)</option>
@@ -603,7 +642,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             <select
               value={groupBy}
               onChange={(e) => setGroupBy(e.target.value as GroupOption)}
-              className="px-3 py-2.5 rounded-xl border border-[#D8CEBC] bg-white text-xs font-medium text-[#1D221F] focus:outline-none cursor-pointer"
+              className="w-full sm:w-auto min-w-0 px-2.5 sm:px-3 py-2.5 rounded-xl border border-[#D8CEBC] bg-white text-xs font-medium text-[#1D221F] focus:outline-none cursor-pointer"
               aria-label="Agrupar por"
             >
               <option value="nenhum">Sem agrupamento</option>
@@ -616,8 +655,8 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
         </div>
 
         {/* Bottom row: Status chips + layout switch */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-[#EFE9DE]">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2 border-t border-[#EFE9DE]">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 sm:flex-wrap sm:overflow-visible -mx-0.5 px-0.5">
             {filterChips.map((chip) => {
               const active = statusFilter === chip.id;
               return (
@@ -625,7 +664,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   key={chip.id}
                   type="button"
                   onClick={() => setStatusFilter(chip.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                     active
                       ? chip.alert
                         ? 'bg-[#B4372F] text-white'
@@ -648,7 +687,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             })}
           </div>
 
-          <div className="flex items-center gap-1 p-1 rounded-lg bg-[#F6F2EA] border border-[#E2D9C9]">
+          <div className="flex items-center gap-1 p-1 rounded-lg bg-[#F6F2EA] border border-[#E2D9C9] self-end sm:self-auto shrink-0">
             {(
               [
                 { id: 'grid', icon: LayoutGrid, label: 'Capas' },

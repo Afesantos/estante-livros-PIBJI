@@ -167,7 +167,7 @@ export const BookshelfMapView: React.FC<BookshelfMapViewProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2">
           {finderQuery && (
             <span className="text-xs font-medium text-[#24473A] bg-[#E3ECE7] px-3 py-1.5 rounded-full">
               {matchingBookIds.size} encontrado{matchingBookIds.size !== 1 ? 's' : ''}
@@ -176,7 +176,7 @@ export const BookshelfMapView: React.FC<BookshelfMapViewProps> = ({
           <button
             type="button"
             onClick={openNewShelf}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#24473A] hover:bg-[#1B362C] text-white text-xs font-medium cursor-pointer shrink-0"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#24473A] hover:bg-[#1B362C] text-white text-xs font-medium cursor-pointer shrink-0"
           >
             <Plus className="w-4 h-4" />
             Nova estante
@@ -273,17 +273,17 @@ export const BookshelfMapView: React.FC<BookshelfMapViewProps> = ({
               className="bg-[#FFFDF9] border border-[#DFD4C2] rounded-2xl overflow-hidden shadow-sm"
             >
               {/* Shelf Header */}
-              <div className="px-5 py-4 border-b border-[#E2D9C9] bg-[#FBF7F0] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                <div className="flex items-start gap-3">
+              <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-[#E2D9C9] bg-[#FBF7F0] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="flex items-start gap-3 min-w-0">
                   <div
-                    className="w-11 h-11 rounded-xl text-[#FAF6EE] font-mono font-bold text-lg flex items-center justify-center shrink-0 shadow-xs"
+                    className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl text-[#FAF6EE] font-mono font-bold text-base sm:text-lg flex items-center justify-center shrink-0 shadow-xs"
                     style={{ backgroundColor: shelf.accentColor }}
                   >
                     {shelf.code}
                   </div>
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="font-display text-xl font-semibold text-[#1D221F]">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                      <h2 className="font-display text-lg sm:text-xl font-semibold text-[#1D221F] break-words">
                         {shelf.name}
                       </h2>
                       <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#EFE9DE] text-[#4B534E]">
@@ -360,16 +360,16 @@ export const BookshelfMapView: React.FC<BookshelfMapViewProps> = ({
                   return (
                     <div key={level} className="rounded-xl overflow-hidden border border-[#C8B9A3]">
                       {/* Level header plaque */}
-                      <div className="bg-[#E6DCCB] px-3.5 py-1.5 flex items-center justify-between text-[11px] border-b border-[#C8B9A3]/70">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono font-semibold px-1.5 py-0.5 rounded bg-[#FFFDF9] text-[#1D221F] border border-[#C8B9A3]">
+                      <div className="bg-[#E6DCCB] px-3 sm:px-3.5 py-1.5 flex flex-wrap items-center justify-between gap-1.5 text-[11px] border-b border-[#C8B9A3]/70">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-mono font-semibold px-1.5 py-0.5 rounded bg-[#FFFDF9] text-[#1D221F] border border-[#C8B9A3] shrink-0">
                             {shelf.code} · P{level}
                           </span>
-                          <span className="font-medium text-[#4B534E]">
+                          <span className="font-medium text-[#4B534E] truncate">
                             {levelLabel || `Prateleira ${level}`}
                           </span>
                         </div>
-                        <span className="font-mono text-[#767E78]">
+                        <span className="font-mono text-[#767E78] shrink-0">
                           {levelBooks.length} volume{levelBooks.length !== 1 ? 's' : ''}
                         </span>
                       </div>
@@ -480,12 +480,12 @@ export const BookshelfMapView: React.FC<BookshelfMapViewProps> = ({
 
       {/* Add/Edit Shelf Modal */}
       {shelfModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1D221F]/55 backdrop-blur-[2px] p-4 no-print">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1D221F]/55 backdrop-blur-[2px] p-2.5 sm:p-4 no-print">
           <form
             onSubmit={handleSaveShelfForm}
-            className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden"
+            className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-2xl shadow-2xl w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden"
           >
-            <div className="flex items-center justify-between px-6 py-4 border-b border-[#E2D9C9] bg-[#FBF7F0]">
+            <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-[#E2D9C9] bg-[#FBF7F0] shrink-0">
               <h3 className="font-display text-lg font-semibold text-[#1D221F]">
                 {editingShelf ? 'Editar estante' : 'Criar nova estante'}
               </h3>
@@ -497,7 +497,7 @@ export const BookshelfMapView: React.FC<BookshelfMapViewProps> = ({
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+            <div className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1">
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-[#4B534E] mb-1">Código</label>
@@ -597,7 +597,7 @@ export const BookshelfMapView: React.FC<BookshelfMapViewProps> = ({
                 ))}
               </div>
             </div>
-            <div className="px-6 py-4 border-t border-[#E2D9C9] bg-[#FBF7F0] flex justify-end gap-2">
+            <div className="px-4 sm:px-6 py-3 sm:py-4 border-t border-[#E2D9C9] bg-[#FBF7F0] flex flex-col-reverse sm:flex-row sm:justify-end gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setShelfModalOpen(false)}
