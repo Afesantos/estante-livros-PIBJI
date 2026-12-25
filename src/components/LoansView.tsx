@@ -1,210 +1,336 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Clock,
+  AlertCircle,
   CheckCircle2,
-  AlertTriangle,
+  Clock,
+  HandHeart,
   RotateCcw,
-  BookOpen,
-  User,
+  CalendarPlus,
   Search,
-  ArrowUpRight,
-  ArrowDownLeft,
+  MapPin,
+  History,
+  User,
 } from 'lucide-react';
-import { Book, LoanRecord } from '../types';
+import { Book, Bookshelf, LoanRecord } from '../types';
+import {
+  formatDateBR,
+  getDaysDiffFromToday,
+  getLocationCode,
+  getOverdueDays,
+  isLoanOverdue,
+  normalizeText,
+} from '../utils/location';
+import { BookCover } from './BookCover';
 
 interface LoansViewProps {
   books: Book[];
+  shelves: Bookshelf[];
   loans: LoanRecord[];
-  onReturnBook: (loanId: string) => void;
+  onReturnLoan: (loanId: string) => void;
+  onExtendLoan: (loanId: string, extraDays: number) => void;
+  onOpenNewLoan: () => void;
+  onSelectBook: (book: Book) => void;
+  onLocateBook: (book: Book) => void;
 }
 
-export const LoansView: React.FC<LoansViewProps> = ({ books, loans, onReturnBook }) => {
-  const [filter, setFilter] = useState<'active' | 'returned'>('active');
-  const [directionFilter, setDirectionFilter] = useState<'all' | 'lent' | 'borrowed'>('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const today = new Date().toISOString().slice(0, 10);
+export const LoansView: React.FC<LoansViewProps> = ({
+  books,
+  shelves,
+  loans,
+  onReturnLoan,
+  onExtendLoan,
+  onOpenNewLoan,
+  onSelectBook,
+  onLocateBook,
+}) => {
+  const [subTab, setSubTab] = useState<'ativos' | 'historico'>('ativos');
+  const [search, setSearch] = useState('');
 
-  const getBook = (bookId: string) => books.find((b) => b.id === bookId);
+  const bookMap = useMemo(() => new Map(books.map((b) => [b.id, b])), [books]);
 
-  const activeLoans = loans.filter((l) => !l.returnDate);
-  const returnedLoans = loans.filter((l) => Boolean(l.returnDate));
+  const activeLoans = useMemo(() => {
+    return loans
+      .filter((l) => !l.returnedAt)
+      .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  }, [loans]);
 
-  const displayedLoans = useMemo(() => {
-    const base = filter === 'active' ? activeLoans : returnedLoans;
-    const q = searchQuery.trim().toLowerCase();
+  const returnedLoans = useMemo(() => {
+    return loans
+      .filter((l) => !!l.returnedAt)
+      .sort((a, b) => (b.returnedAt || '').localeCompare(a.returnedAt || ''));
+  }, [loans]);
 
-    return base.filter((loan) => {
-      const dir = loan.direction || 'lent';
-      if (directionFilter !== 'all' && dir !== directionFilter) return false;
-      if (!q) return true;
-      const book = getBook(loan.bookId);
-      return (
-        loan.borrowerName.toLowerCase().includes(q) ||
-        (loan.borrowerContact && loan.borrowerContact.toLowerCase().includes(q)) ||
-        (book && book.title.toLowerCase().includes(q))
+  const overdueCount = useMemo(
+    () => activeLoans.filter((l) => isLoanOverdue(l)).length,
+    [activeLoans]
+  );
+
+  const dueSoonCount = useMemo(
+    () =>
+      activeLoans.filter((l) => {
+        const diff = getDaysDiffFromToday(l.dueDate);
+        return diff >= 0 && diff <= 3;
+      }).length,
+    [activeLoans]
+  );
+
+  const filteredList = useMemo(() => {
+    const source = subTab === 'ativos' ? activeLoans : returnedLoans;
+    const q = normalizeText(search.trim());
+    if (!q) return source;
+    return source.filter((l) => {
+      const book = bookMap.get(l.bookId);
+      const hay = normalizeText(
+        `${l.borrowerName} ${l.borrowerContact || ''} ${l.notes || ''} ${book?.title || ''} ${
+          book?.author || ''
+        }`
       );
+      return hay.includes(q);
     });
-  }, [filter, activeLoans, returnedLoans, directionFilter, searchQuery, books]);
+  }, [subTab, activeLoans, returnedLoans, search, bookMap]);
 
   return (
-    <div className="space-y-4">
-      {/* Status Tabs */}
-      <div className="flex gap-2 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xs">
-        <button
-          type="button"
-          onClick={() => setFilter('active')}
-          className={`flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold transition ${
-            filter === 'active'
-              ? 'bg-amber-100 text-amber-900'
-              : 'text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          <Clock className="h-4 w-4" />
-          Em andamento ({activeLoans.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setFilter('returned')}
-          className={`flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold transition ${
-            filter === 'returned'
-              ? 'bg-emerald-100 text-emerald-900'
-              : 'text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          <CheckCircle2 className="h-4 w-4" />
-          Devolvidos ({returnedLoans.length})
-        </button>
-      </div>
-
-      {/* Search & Direction Filter */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs sm:flex-row sm:items-center">
-        <div className="relative flex-1">
-          <Search className="absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Buscar por pessoa (quem emprestou/pegou) ou livro..."
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-4 pl-10 text-sm focus:border-indigo-500 focus:bg-white focus:outline-none"
-          />
+    <div className="space-y-5">
+      {/* KPI cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-xl p-4">
+          <div className="flex items-center justify-between text-xs text-[#767E78] font-medium">
+            <span>Emprestados agora</span>
+            <Clock className="w-4 h-4 text-[#B85C38]" />
+          </div>
+          <p className="font-display text-3xl font-semibold text-[#1D221F] mt-1">
+            {activeLoans.length}
+          </p>
         </div>
-        <div className="flex gap-1.5">
-          {(['all', 'lent', 'borrowed'] as const).map((dir) => (
-            <button
-              key={dir}
-              type="button"
-              onClick={() => setDirectionFilter(dir)}
-              className={`rounded-xl px-3 py-2 text-xs font-semibold transition ${
-                directionFilter === dir
-                  ? 'bg-slate-900 text-white'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              {dir === 'all'
-                ? 'Todos'
-                : dir === 'lent'
-                ? 'Emprestei'
-                : 'Peguei emprestado'}
-            </button>
-          ))}
+
+        <div
+          className={`border rounded-xl p-4 ${
+            overdueCount > 0
+              ? 'bg-[#FBE9E7] border-[#E4B4AD]'
+              : 'bg-[#FFFDF9] border-[#E2D9C9]'
+          }`}
+        >
+          <div className="flex items-center justify-between text-xs font-medium text-[#767E78]">
+            <span className={overdueCount > 0 ? 'text-[#9A2E26]' : ''}>Atrasados</span>
+            <AlertCircle
+              className={`w-4 h-4 ${overdueCount > 0 ? 'text-[#B4372F]' : 'text-[#767E78]'}`}
+            />
+          </div>
+          <p
+            className={`font-display text-3xl font-semibold mt-1 ${
+              overdueCount > 0 ? 'text-[#9A2E26]' : 'text-[#1D221F]'
+            }`}
+          >
+            {overdueCount}
+          </p>
+        </div>
+
+        <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-xl p-4">
+          <div className="flex items-center justify-between text-xs text-[#767E78] font-medium">
+            <span>Vencem em até 3d</span>
+            <CalendarPlus className="w-4 h-4 text-[#C48A3A]" />
+          </div>
+          <p className="font-display text-3xl font-semibold text-[#875813] mt-1">{dueSoonCount}</p>
+        </div>
+
+        <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-xl p-4">
+          <div className="flex items-center justify-between text-xs text-[#767E78] font-medium">
+            <span>Devolvidos (histórico)</span>
+            <CheckCircle2 className="w-4 h-4 text-[#24473A]" />
+          </div>
+          <p className="font-display text-3xl font-semibold text-[#24473A] mt-1">
+            {returnedLoans.length}
+          </p>
         </div>
       </div>
 
-      {/* List */}
-      {displayedLoans.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
-          <BookOpen className="mx-auto h-10 w-10 text-slate-300" />
-          <p className="mt-2 text-sm font-medium text-slate-600">
-            {filter === 'active'
-              ? 'Nenhum empréstimo em andamento encontrado.'
-              : 'Nenhum registro de devolução encontrado.'}
+      {/* Controls */}
+      <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-[#F6F2EA] border border-[#E2D9C9] w-fit">
+          <button
+            type="button"
+            onClick={() => setSubTab('ativos')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+              subTab === 'ativos'
+                ? 'bg-white text-[#1D221F] shadow-xs'
+                : 'text-[#767E78] hover:text-[#1D221F]'
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5" />
+            Ativos ({activeLoans.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('historico')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+              subTab === 'historico'
+                ? 'bg-white text-[#1D221F] shadow-xs'
+                : 'text-[#767E78] hover:text-[#1D221F]'
+            }`}
+          >
+            <History className="w-3.5 h-3.5" />
+            Histórico ({returnedLoans.length})
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2 flex-1 sm:justify-end">
+          <div className="relative flex-1 sm:max-w-xs">
+            <Search className="w-4 h-4 text-[#767E78] absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar pessoa ou livro..."
+              className="w-full pl-9 pr-3 py-2 rounded-xl border border-[#D8CEBC] bg-[#FBF7F0] text-xs focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#24473A]/25"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={onOpenNewLoan}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#B85C38] hover:bg-[#97482A] text-white text-xs font-medium shrink-0 cursor-pointer"
+          >
+            <HandHeart className="w-3.5 h-3.5" />
+            Novo empréstimo
+          </button>
+        </div>
+      </div>
+
+      {/* Loan List */}
+      {filteredList.length === 0 ? (
+        <div className="bg-[#FFFDF9] border border-dashed border-[#D8CEBC] rounded-2xl p-12 text-center space-y-2">
+          <CheckCircle2 className="w-8 h-8 text-[#24473A]/60 mx-auto" />
+          <h3 className="font-display text-lg font-semibold text-[#1D221F]">
+            {subTab === 'ativos'
+              ? 'Nenhum empréstimo em aberto'
+              : 'Nenhum registro no histórico'}
+          </h3>
+          <p className="text-sm text-[#767E78]">
+            {subTab === 'ativos'
+              ? 'Todos os seus livros estão na estante!'
+              : 'Quando um livro for devolvido, ele aparecerá aqui.'}
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {displayedLoans.map((loan) => {
-            const book = getBook(loan.bookId);
-            const isBorrowed = loan.direction === 'borrowed';
-            const isOverdue = !loan.returnDate && loan.dueDate && loan.dueDate < today;
+        <div className="space-y-3">
+          {filteredList.map((loan) => {
+            const book = bookMap.get(loan.bookId);
+            const overdue = !loan.returnedAt && isLoanOverdue(loan);
+            const overdueDays = getOverdueDays(loan);
+            const diffDays = getDaysDiffFromToday(loan.dueDate);
 
             return (
               <div
                 key={loan.id}
-                className={`flex flex-col justify-between rounded-2xl border bg-white p-4 shadow-xs ${
-                  isOverdue ? 'border-red-200 bg-red-50/30' : 'border-slate-200'
+                className={`bg-[#FFFDF9] border rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-all ${
+                  overdue ? 'border-[#E4B4AD] bg-[#FFF8F7]' : 'border-[#E2D9C9]'
                 }`}
               >
-                <div className="flex gap-3">
-                  <div className="flex h-16 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100">
-                    {book?.coverUrl ? (
-                      <img
-                        src={book.coverUrl}
-                        alt={book.title}
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <BookOpen className="h-5 w-5 text-slate-400" />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="mb-1">
-                      {isBorrowed ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
-                          <ArrowDownLeft className="h-3 w-3" />
-                          Peguei emprestado
-                        </span>
+                <div className="flex items-start gap-4 min-w-0 flex-1">
+                  {book ? (
+                    <button
+                      type="button"
+                      onClick={() => onSelectBook(book)}
+                      className="shrink-0 cursor-pointer"
+                    >
+                      <BookCover book={book} size="sm" />
+                    </button>
+                  ) : (
+                    <div className="w-12 h-[72px] rounded bg-[#EFE9DE] shrink-0" />
+                  )}
+
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {book ? (
+                        <button
+                          type="button"
+                          onClick={() => onSelectBook(book)}
+                          className="font-display font-semibold text-base text-[#1D221F] hover:text-[#97482A] text-left truncate cursor-pointer"
+                        >
+                          {book.title}
+                        </button>
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">
-                          <ArrowUpRight className="h-3 w-3" />
-                          Emprestei
+                        <span className="font-display font-semibold text-base text-[#767E78]">
+                          Livro removido
+                        </span>
+                      )}
+
+                      {!loan.returnedAt ? (
+                        overdue ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#B4372F] text-white text-[10px] font-semibold">
+                            <AlertCircle className="w-3 h-3" />
+                            Atrasado há {overdueDays} dia{overdueDays > 1 ? 's' : ''}
+                          </span>
+                        ) : diffDays <= 3 ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F7EFE0] text-[#875813] border border-[#E6CE9E] text-[10px] font-semibold">
+                            <Clock className="w-3 h-3" />
+                            {diffDays === 0
+                              ? 'Vence hoje'
+                              : `Vence em ${diffDays} dia${diffDays > 1 ? 's' : ''}`}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#EFE9DE] text-[#4B534E] text-[10px] font-medium">
+                            No prazo ({diffDays}d)
+                          </span>
+                        )
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E3ECE7] text-[#1E4636] text-[10px] font-medium">
+                          <CheckCircle2 className="w-3 h-3" />
+                          Devolvido em {formatDateBR(loan.returnedAt)}
                         </span>
                       )}
                     </div>
-                    <h4 className="truncate font-bold text-slate-900">
-                      {book?.title || 'Livro removido'}
-                    </h4>
-                    <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-slate-700">
-                      <User className="h-3.5 w-3.5 text-slate-400" />
-                      {isBorrowed ? 'De: ' : 'Para: '}
-                      {loan.borrowerName}
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#4B534E]">
+                      <span className="inline-flex items-center gap-1 font-medium text-[#1D221F]">
+                        <User className="w-3.5 h-3.5 text-[#B85C38]" />
+                        {loan.borrowerName}
+                      </span>
                       {loan.borrowerContact && (
-                        <span className="text-slate-400">• {loan.borrowerContact}</span>
+                        <span className="text-[#767E78]">{loan.borrowerContact}</span>
                       )}
-                    </p>
-                    <div className="mt-1.5 flex flex-wrap gap-2 text-[11px] text-slate-500">
-                      <span>Empréstimo: {loan.loanDate}</span>
-                      {loan.dueDate && !loan.returnDate && (
-                        <span className={isOverdue ? 'font-bold text-red-600' : ''}>
-                          • Previsão: {loan.dueDate}
-                        </span>
-                      )}
-                      {loan.returnDate && (
-                        <span className="font-semibold text-emerald-700">
-                          • Devolvido em: {loan.returnDate}
-                        </span>
+                      {book && (
+                        <button
+                          type="button"
+                          onClick={() => onLocateBook(book)}
+                          className="inline-flex items-center gap-1 font-mono text-[11px] text-[#24473A] hover:underline cursor-pointer"
+                        >
+                          <MapPin className="w-3 h-3" />
+                          Vaga: {getLocationCode(book, shelves)}
+                        </button>
                       )}
                     </div>
-                    {isOverdue && (
-                      <div className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-700">
-                        <AlertTriangle className="h-3 w-3" />
-                        Devolução atrasada
-                      </div>
-                    )}
-                    {loan.notes && (
-                      <p className="mt-1.5 text-xs text-slate-500 italic">"{loan.notes}"</p>
-                    )}
+
+                    <p className="text-[11px] text-[#767E78]">
+                      Saída: <strong className="text-[#4B534E]">{formatDateBR(loan.loanDate)}</strong>{' '}
+                      · Previsão:{' '}
+                      <strong className={overdue ? 'text-[#9A2E26]' : 'text-[#4B534E]'}>
+                        {formatDateBR(loan.dueDate)}
+                      </strong>
+                      {loan.notes ? ` — “${loan.notes}”` : ''}
+                    </p>
                   </div>
                 </div>
 
-                {!loan.returnDate && (
-                  <button
-                    type="button"
-                    onClick={() => onReturnBook(loan.id)}
-                    className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    Marcar como Devolvido
-                  </button>
+                {!loan.returnedAt && (
+                  <div className="flex items-center gap-2 shrink-0 self-end md:self-center">
+                    <button
+                      type="button"
+                      onClick={() => onExtendLoan(loan.id, 7)}
+                      className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] text-xs font-medium text-[#4B534E] cursor-pointer"
+                      title="Adicionar 7 dias ao prazo"
+                    >
+                      <CalendarPlus className="w-3.5 h-3.5" />
+                      +7 dias
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onReturnLoan(loan.id)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#24473A] hover:bg-[#1B362C] text-white text-xs font-medium cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Registrar devolução
+                    </button>
+                  </div>
                 )}
               </div>
             );

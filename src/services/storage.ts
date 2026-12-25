@@ -1,175 +1,268 @@
-import { Book, LoanRecord, UserProfile } from '../types';
+import initSqlJs, { Database, SqlJsStatic } from 'sql.js';
+import { LibraryData, Book, Bookshelf, LoanRecord } from '../types';
+import { createSeedData } from '../data/seed';
 
-const BOOKS_KEY = 'minha_estante_books_v1';
-const LOANS_KEY = 'minha_estante_loans_v1';
-const USERS_KEY = 'minha_estante_users_v1';
-const CURRENT_USER_KEY = 'minha_estante_current_user_v1';
+const LEGACY_LOCALSTORAGE_KEY = 'ex_libris_library_data_v1';
+const IDB_NAME = 'ex_libris_sqlite_db';
+const IDB_STORE = 'database';
+const IDB_KEY = 'library_sqlite_bytes';
 
-const SAMPLE_BOOKS: Book[] = [
-  {
-    id: 'book-1',
-    title: 'O Senhor dos Anéis: A Sociedade do Anel',
-    authors: ['J.R.R. Tolkien'],
-    isbn: '9788595084759',
-    publisher: 'HarperCollins',
-    publishedYear: '2019',
-    pageCount: 576,
-    category: 'Fantasia',
-    summary:
-      'Em uma terra fantástica e única, um hobbit recebe de presente de seu tio um anel mágico e maligno que precisa ser destruído antes que caia nas mãos do mal.',
-    coverUrl: 'https://covers.openlibrary.org/b/isbn/9788595084759-M.jpg',
-    quantity: 2,
-    location: {
-      bookcase: 'Estante A (Sala)',
-      shelf: 1,
-      position: 'Esquerda',
-      notes: 'Ao lado da coleção de O Hobbit',
-    },
-    status: 'available',
-    createdAt: new Date(Date.now() - 86400000 * 10).toISOString(),
-    updatedAt: new Date(Date.now() - 86400000 * 10).toISOString(),
-  },
-  {
-    id: 'book-2',
-    title: 'Código Limpo: Habilidades Práticas do Agile Software',
-    authors: ['Robert C. Martin'],
-    isbn: '9788576082675',
-    publisher: 'Alta Books',
-    publishedYear: '2009',
-    pageCount: 425,
-    category: 'Tecnologia',
-    summary:
-      'Mesmo um código ruim pode funcionar. Mas se ele não for limpo, pode acabar com uma empresa de desenvolvimento. Este guia apresenta boas práticas para escrever código legível e sustentável.',
-    coverUrl: 'https://covers.openlibrary.org/b/isbn/9788576082675-M.jpg',
-    quantity: 1,
-    location: {
-      bookcase: 'Estante B (Escritório)',
-      shelf: 2,
-      position: 'Centro',
-      notes: 'Seção de Engenharia de Software',
-    },
-    status: 'loaned',
-    currentLoanId: 'loan-1',
-    createdAt: new Date(Date.now() - 86400000 * 20).toISOString(),
-    updatedAt: new Date(Date.now() - 86400000 * 5).toISOString(),
-  },
-  {
-    id: 'book-3',
-    title: '1984',
-    authors: ['George Orwell'],
-    isbn: '9788535914849',
-    publisher: 'Companhia das Letras',
-    publishedYear: '2009',
-    pageCount: 416,
-    category: 'Ficção Científica',
-    summary:
-      'Winston Smith vive em uma sociedade totalitária sob vigilância constante do Grande Irmão e trabalha falsificando registros históricos, até começar a questionar o regime.',
-    coverUrl: 'https://covers.openlibrary.org/b/isbn/9788535914849-M.jpg',
-    quantity: 1,
-    location: {
-      bookcase: 'Estante A (Sala)',
-      shelf: 3,
-      position: 'Direita',
-    },
-    status: 'available',
-    createdAt: new Date(Date.now() - 86400000 * 3).toISOString(),
-    updatedAt: new Date(Date.now() - 86400000 * 3).toISOString(),
-  },
-];
+let sqlPromise: Promise<SqlJsStatic> | null = null;
+let dbInstance: Database | null = null;
+let initPromise: Promise<LibraryData> | null = null;
 
-const SAMPLE_LOANS: LoanRecord[] = [
-  {
-    id: 'loan-1',
-    bookId: 'book-2',
-    direction: 'lent',
-    borrowerName: 'Mariana Silva',
-    borrowerContact: '(11) 99999-1234',
-    userId: 'user-1',
-    loanDate: new Date(Date.now() - 86400000 * 5).toISOString().slice(0, 10),
-    dueDate: new Date(Date.now() + 86400000 * 9).toISOString().slice(0, 10),
-    notes: 'Emprestado para estudo do projeto.',
-  },
-  {
-    id: 'loan-0',
-    bookId: 'book-1',
-    direction: 'lent',
-    borrowerName: 'Carlos Eduardo',
-    borrowerContact: 'carlos@email.com',
-    userId: 'user-1',
-    loanDate: new Date(Date.now() - 86400000 * 30).toISOString().slice(0, 10),
-    dueDate: new Date(Date.now() - 86400000 * 16).toISOString().slice(0, 10),
-    returnDate: new Date(Date.now() - 86400000 * 15).toISOString().slice(0, 10),
-    notes: 'Devolvido em perfeito estado.',
-  },
-];
+function getSqlJs(): Promise<SqlJsStatic> {
+  if (!sqlPromise) {
+    // Carrega o arquivo sql-wasm.wasm da pasta public/ (funciona tanto em localhost quanto no GitHub Pages)
+    const baseUrl = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL || './';
+    sqlPromise = initSqlJs({
+      locateFile: (file: string) => `${baseUrl}${file}`,
+    });
+  }
+  return sqlPromise;
+}
 
-const SAMPLE_USERS: UserProfile[] = [
-  {
-    id: 'user-1',
-    name: 'Você (Principal)',
-    email: 'usuario@estante.local',
-  },
-];
+function openIdb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(IDB_STORE)) {
+        db.createObjectStore(IDB_STORE);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
 
-export function loadBooks(): Book[] {
+async function loadBytesFromIdb(): Promise<Uint8Array | null> {
   try {
-    const raw = localStorage.getItem(BOOKS_KEY);
-    if (!raw) {
-      localStorage.setItem(BOOKS_KEY, JSON.stringify(SAMPLE_BOOKS));
-      return SAMPLE_BOOKS;
-    }
-    const parsed = JSON.parse(raw) as Book[];
-    return parsed.map((b) => ({
-      ...b,
-      quantity: typeof b.quantity === 'number' && b.quantity > 0 ? b.quantity : 1,
-    }));
+    const idb = await openIdb();
+    return await new Promise((resolve, reject) => {
+      const tx = idb.transaction(IDB_STORE, 'readonly');
+      const store = tx.objectStore(IDB_STORE);
+      const req = store.get(IDB_KEY);
+      req.onsuccess = () => {
+        const result = req.result;
+        if (result instanceof Uint8Array) resolve(result);
+        else if (result instanceof ArrayBuffer) resolve(new Uint8Array(result));
+        else resolve(null);
+      };
+      req.onerror = () => reject(req.error);
+    });
   } catch {
-    return SAMPLE_BOOKS;
+    return null;
   }
 }
 
-export function saveBooks(books: Book[]): void {
-  localStorage.setItem(BOOKS_KEY, JSON.stringify(books));
+async function saveBytesToIdb(bytes: Uint8Array): Promise<void> {
+  const idb = await openIdb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = idb.transaction(IDB_STORE, 'readwrite');
+    const store = tx.objectStore(IDB_STORE);
+    const req = store.put(bytes, IDB_KEY);
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error);
+  });
 }
 
-export function loadLoans(): LoanRecord[] {
+function ensureSchema(db: Database): void {
+  db.run(`
+    CREATE TABLE IF NOT EXISTS library_state (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      payload TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+  `);
+}
+
+function writeDataToDb(db: Database, data: LibraryData): void {
+  const json = JSON.stringify(data);
+  const now = new Date().toISOString();
+  db.run(
+    `INSERT INTO library_state (id, payload, updated_at)
+     VALUES (1, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at;`,
+    [json, now]
+  );
+}
+
+function readDataFromDb(db: Database): LibraryData | null {
   try {
-    const raw = localStorage.getItem(LOANS_KEY);
-    if (!raw) {
-      localStorage.setItem(LOANS_KEY, JSON.stringify(SAMPLE_LOANS));
-      return SAMPLE_LOANS;
+    const stmt = db.prepare('SELECT payload FROM library_state WHERE id = 1');
+    if (stmt.step()) {
+      const row = stmt.getAsObject();
+      stmt.free();
+      if (typeof row.payload === 'string') {
+        const parsed = JSON.parse(row.payload) as LibraryData;
+        if (parsed && Array.isArray(parsed.books) && Array.isArray(parsed.shelves)) {
+          return {
+            books: parsed.books as Book[],
+            shelves: parsed.shelves as Bookshelf[],
+            loans: Array.isArray(parsed.loans) ? (parsed.loans as LoanRecord[]) : [],
+          };
+        }
+      }
+    } else {
+      stmt.free();
     }
-    return JSON.parse(raw) as LoanRecord[];
   } catch {
-    return SAMPLE_LOANS;
+    // Tabela vazia ou inválida
+  }
+  return null;
+}
+
+/**
+ * Inicializa o SQLite (sql.js) no navegador carregando os bytes salvos no IndexedDB.
+ * Se não houver banco salvo ainda, migra automaticamente do localStorage (se existir) ou carrega o seed.
+ */
+export async function initLibraryStorage(): Promise<LibraryData> {
+  if (initPromise) return initPromise;
+
+  initPromise = (async () => {
+    const SQL = await getSqlJs();
+    const existingBytes = await loadBytesFromIdb();
+
+    if (existingBytes && existingBytes.length > 0) {
+      dbInstance = new SQL.Database(existingBytes);
+      ensureSchema(dbInstance);
+      const fromDb = readDataFromDb(dbInstance);
+      if (fromDb) {
+        return fromDb;
+      }
+    } else {
+      dbInstance = new SQL.Database();
+      ensureSchema(dbInstance);
+    }
+
+    // Migração transparente do localStorage antigo (se existir)
+    const legacy = loadLibraryData();
+    writeDataToDb(dbInstance, legacy);
+    await saveBytesToIdb(dbInstance.export());
+    return legacy;
+  })();
+
+  return initPromise;
+}
+
+/**
+ * Leitura síncrona inicial (fallback imediato do localStorage enquanto o SQLite/WASM carrega).
+ */
+export function loadLibraryData(): LibraryData {
+  try {
+    const raw = window.localStorage.getItem(LEGACY_LOCALSTORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<LibraryData>;
+      if (Array.isArray(parsed.books) && Array.isArray(parsed.shelves)) {
+        return {
+          books: parsed.books,
+          shelves: parsed.shelves,
+          loans: Array.isArray(parsed.loans) ? parsed.loans : [],
+        };
+      }
+    }
+  } catch {
+    // Ignora erro de parse/localStorage
+  }
+  return createSeedData();
+}
+
+/**
+ * Salva os dados tanto no SQLite (persistido no IndexedDB) quanto no localStorage (espelho de segurança).
+ */
+export function saveLibraryData(data: LibraryData): void {
+  try {
+    window.localStorage.setItem(LEGACY_LOCALSTORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // Caso estoure o limite de ~5MB do localStorage, o SQLite/IndexedDB continua salvando normalmente
+  }
+
+  if (dbInstance) {
+    try {
+      writeDataToDb(dbInstance, data);
+      const bytes = dbInstance.export();
+      void saveBytesToIdb(bytes);
+    } catch (err) {
+      console.error('Erro ao salvar no SQLite (IndexedDB):', err);
+    }
   }
 }
 
-export function saveLoans(loans: LoanRecord[]): void {
-  localStorage.setItem(LOANS_KEY, JSON.stringify(loans));
+export function exportLibraryJson(data: LibraryData): void {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `ex-libris-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
-export function loadUsers(): UserProfile[] {
-  try {
-    const raw = localStorage.getItem(USERS_KEY);
-    if (!raw) {
-      localStorage.setItem(USERS_KEY, JSON.stringify(SAMPLE_USERS));
-      return SAMPLE_USERS;
-    }
-    return JSON.parse(raw) as UserProfile[];
-  } catch {
-    return SAMPLE_USERS;
+/**
+ * Exporta o banco de dados real em formato .sqlite (pode ser aberto no DB Browser for SQLite).
+ */
+export function exportLibrarySqlite(data: LibraryData): void {
+  if (!dbInstance) {
+    exportLibraryJson(data);
+    return;
   }
+  writeDataToDb(dbInstance, data);
+  const bytes = dbInstance.export();
+  const blob = new Blob([bytes], { type: 'application/x-sqlite3' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `ex-libris-backup-${new Date().toISOString().slice(0, 10)}.sqlite`;
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
-export function saveUsers(users: UserProfile[]): void {
-  localStorage.setItem(USERS_KEY, JSON.stringify(users));
+export async function importLibraryJson(file: File): Promise<LibraryData> {
+  const text = await file.text();
+  const parsed = JSON.parse(text) as Partial<LibraryData>;
+  if (!Array.isArray(parsed.books) || !Array.isArray(parsed.shelves)) {
+    throw new Error('Arquivo JSON inválido. Esperado backup do Ex Libris.');
+  }
+  return {
+    books: parsed.books,
+    shelves: parsed.shelves,
+    loans: Array.isArray(parsed.loans) ? parsed.loans : [],
+  };
 }
 
-export function loadCurrentUserId(): string {
-  return localStorage.getItem(CURRENT_USER_KEY) || SAMPLE_USERS[0].id;
-}
+/**
+ * Remove todos os dados salvos (SQLite/IndexedDB e localStorage),
+ * mantendo a estrutura de tabelas pronta para novos cadastros.
+ */
+export async function clearAllLibraryData(emptyData: LibraryData): Promise<void> {
+  try {
+    window.localStorage.removeItem(LEGACY_LOCALSTORAGE_KEY);
+    window.localStorage.removeItem('ex_libris_last_shelf_id');
+  } catch {
+    // Ignora erro de localStorage
+  }
 
-export function saveCurrentUserId(userId: string): void {
-  localStorage.setItem(CURRENT_USER_KEY, userId);
+  if (dbInstance) {
+    try {
+      writeDataToDb(dbInstance, emptyData);
+      const bytes = dbInstance.export();
+      await saveBytesToIdb(bytes);
+    } catch (err) {
+      console.error('Erro ao limpar SQLite (IndexedDB):', err);
+    }
+  } else {
+    try {
+      const idb = await openIdb();
+      await new Promise<void>((resolve, reject) => {
+        const tx = idb.transaction(IDB_STORE, 'readwrite');
+        const store = tx.objectStore(IDB_STORE);
+        const req = store.delete(IDB_KEY);
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      });
+    } catch {
+      // Ignora erro caso o IndexedDB não esteja disponível
+    }
+  }
 }

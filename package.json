@@ -1,26 +1,36 @@
 {
-  "name": "estante-livros",
-  "private": true,
+  "name": "ex-libris-biblioteca",
   "version": "1.0.0",
+  "description": "Ex Libris — Minha Biblioteca Pessoal com estante visual, scanner de código de barras/ISBN, empréstimos e etiquetas",
   "type": "module",
   "scripts": {
-    "dev": "vite --port=3001 --host=0.0.0.0",
-    "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
   },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
   "dependencies": {
-    "html5-qrcode": "^2.3.8",
-    "lucide-react": "^0.546.0",
-    "react": "^19.0.1",
-    "react-dom": "^19.0.1"
+    "html5-qrcode": "^2.3.9",
+    "jsbarcode": "^3.12.3",
+    "lucide-react": "^1.96.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sql.js": "^1.17.0"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "^4.1.0",
-    "@types/react": "^19.0.10",
-    "@types/react-dom": "^19.0.10",
-    "@vitejs/plugin-react": "^4.3.4",
-    "tailwindcss": "^4.1.0",
-    "typescript": "^5.7.2",
-    "vite": "^6.2.0"
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/jsbarcode": "^3.12.3",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/sql.js": "^1.16.1",
+    "@vitejs/plugin-react": "^6.4.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
   }
 }

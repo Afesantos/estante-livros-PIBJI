@@ -1,483 +1,813 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  BookOpen,
-  MapPin,
-  Handshake,
-  Plus,
-  Search,
+  BookMarked,
   Library,
-  CheckCircle2,
-  Clock,
-  Users,
+  HandHeart,
+  Tag,
+  ScanBarcode,
+  Plus,
+  Download,
+  Upload,
+  RotateCcw,
+  BookOpen,
+  MoreVertical,
+  Check,
+  AlertCircle,
+  Settings,
 } from 'lucide-react';
-import { AppTab, Book, LoanDirection, LoanRecord, UserProfile } from './types';
 import {
-  loadBooks,
-  loadCurrentUserId,
-  loadLoans,
-  loadUsers,
-  saveBooks,
-  saveCurrentUserId,
-  saveLoans,
-  saveUsers,
+  ActiveTab,
+  Book,
+  Bookshelf,
+  LibraryData,
+  LoanRecord,
+  ReadStatus,
+} from './types';
+import {
+  clearAllLibraryData,
+  exportLibraryJson,
+  exportLibrarySqlite,
+  importLibraryJson,
+  initLibraryStorage,
+  loadLibraryData,
+  saveLibraryData,
 } from './services/storage';
-import { BookFormModal } from './components/BookFormModal';
-import { BookDetailModal } from './components/BookDetailModal';
-import { ShelfLocatorView } from './components/ShelfLocatorView';
+import { createSeedData } from './data/seed';
+import { IsbnLookupResult, lookupBookByIsbn } from './services/isbnLookup';
+import {
+  addDaysISO,
+  cleanIsbn,
+  createId,
+  getActiveLoan,
+  getTodayISO,
+  isLoanOverdue,
+  normalizeForSort,
+} from './utils/location';
+import { useUsbScanner } from './hooks/useUsbScanner';
+import { CatalogView } from './components/CatalogView';
+import { BookshelfMapView } from './components/BookshelfMapView';
 import { LoansView } from './components/LoansView';
-import { LoanModal } from './components/LoanModal';
-import { UserControlModal } from './components/UserControlModal';
+import { LabelsView } from './components/LabelsView';
+import { BarcodeScannerModal } from './components/BarcodeScannerModal';
+import { BookFormModal } from './components/BookFormModal';
+import { BookDetailDrawer } from './components/BookDetailDrawer';
+import { LendModal } from './components/LendModal';
+import { SettingsModal } from './components/SettingsModal';
 
 export function App() {
-  const [books, setBooks] = useState<Book[]>(() => loadBooks());
-  const [loans, setLoans] = useState<LoanRecord[]>(() => loadLoans());
-  const [users, setUsers] = useState<UserProfile[]>(() => loadUsers());
-  const [currentUserId, setCurrentUserId] = useState<string>(() => loadCurrentUserId());
-  const [activeTab, setActiveTab] = useState<AppTab>('books');
+  const [data, setData] = useState<LibraryData>(() => loadLibraryData());
+  const [activeTab, setActiveTab] = useState<ActiveTab>('catalogo');
 
-  const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'available' | 'loaned' | 'borrowed'>('all');
-
-  const [showFormModal, setShowFormModal] = useState(false);
-  const [showUserModal, setShowUserModal] = useState(false);
+  // Modals & Drawers
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [bookFormOpen, setBookFormOpen] = useState(false);
   const [editingBook, setEditingBook] = useState<Book | null>(null);
-  const [selectedBook, setSelectedBook] = useState<Book | null>(null);
-  const [lendingBook, setLendingBook] = useState<Book | null>(null);
+  const [prefillLookup, setPrefillLookup] = useState<IsbnLookupResult | null>(null);
+  const [prefillIsbn, setPrefillIsbn] = useState<string | undefined>(undefined);
+  const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
+  const [lendTargetBook, setLendTargetBook] = useState<Book | null>(null);
+  const [lendModalOpen, setLendModalOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  // Cross-view navigation state
+  const [highlightedBookId, setHighlightedBookId] = useState<string | null>(null);
+  const [labelPreselectedBooks, setLabelPreselectedBooks] = useState<string[]>([]);
+  const [labelPreselectedShelf, setLabelPreselectedShelf] = useState<string | null>(null);
+
+  // Header menu & toast
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [sqliteReady, setSqliteReady] = useState(false);
 
   useEffect(() => {
-    saveBooks(books);
-  }, [books]);
+    let active = true;
+    initLibraryStorage()
+      .then((loaded) => {
+        if (!active) return;
+        setData(loaded);
+        setSqliteReady(true);
+      })
+      .catch((err) => {
+        console.error('SQLite (sql.js) não pôde ser inicializado, usando localStorage:', err);
+        if (active) setSqliteReady(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
-    saveLoans(loans);
-  }, [loans]);
+    if (!sqliteReady) return;
+    saveLibraryData(data);
+  }, [data, sqliteReady]);
 
-  useEffect(() => {
-    saveUsers(users);
-  }, [users]);
+  const showToast = (text: string, type: 'ok' | 'err' = 'ok') => {
+    setToast({ type, text });
+    window.setTimeout(() => {
+      setToast((curr) => (curr?.text === text ? null : curr));
+    }, 3200);
+  };
 
-  useEffect(() => {
-    saveCurrentUserId(currentUserId);
-  }, [currentUserId]);
+  // Leitura global via Scanner de Mão USB (HID)
+  useUsbScanner({
+    enabled: !bookFormOpen && !lendModalOpen,
+    onScan: async (code, isIsbn13) => {
+      const cleaned = cleanIsbn(code);
+      const matches = data.books.filter(
+        (b) =>
+          (cleaned.length >= 10 && cleanIsbn(b.isbn) === cleaned) ||
+          b.isbn.toLowerCase() === code.toLowerCase()
+      );
+      const existing = matches[0];
 
-  const currentUser = useMemo(
-    () => users.find((u) => u.id === currentUserId) || users[0],
-    [users, currentUserId]
+      if (existing) {
+        setScannerOpen(false);
+        setSelectedBookId(existing.id);
+        handleLocateBook(existing);
+        showToast(
+          matches.length > 1
+            ? `${matches.length} exemplares encontrados via USB: “${existing.title}”`
+            : `Livro encontrado via USB: “${existing.title}” (use “Novo livro” para outro exemplar)`
+        );
+        return;
+      }
+
+      if (isIsbn13 || cleaned.length === 10 || cleaned.length === 13) {
+        showToast(`ISBN${isIsbn13 ? '-13' : ''} lido (${cleaned}). Buscando dados...`);
+        try {
+          const result = await lookupBookByIsbn(cleaned);
+          setScannerOpen(false);
+          setEditingBook(null);
+          if (result) {
+            setPrefillLookup(result);
+            setPrefillIsbn(undefined);
+            showToast(`Dados encontrados via ${result.source}!`);
+          } else {
+            setPrefillLookup(null);
+            setPrefillIsbn(cleaned);
+            showToast('ISBN lido, mas não encontrado online. Preencha manualmente.', 'err');
+          }
+          setBookFormOpen(true);
+        } catch {
+          setScannerOpen(false);
+          setEditingBook(null);
+          setPrefillLookup(null);
+          setPrefillIsbn(cleaned);
+          setBookFormOpen(true);
+        }
+      } else {
+        showToast(`Código lido via USB: ${code}`);
+      }
+    },
+  });
+
+  const selectedBook = useMemo(
+    () => data.books.find((b) => b.id === selectedBookId) || null,
+    [data.books, selectedBookId]
   );
 
-  const existingBookcases = useMemo(() => {
-    return Array.from(new Set(books.map((b) => b.location.bookcase))).sort();
-  }, [books]);
-
-  const filteredBooks = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return books.filter((book) => {
-      if (statusFilter !== 'all' && book.status !== statusFilter) return false;
-      if (!q) return true;
-      const activeLoan = loans.find((l) => l.id === book.currentLoanId && !l.returnDate);
-      return (
-        book.title.toLowerCase().includes(q) ||
-        book.authors.some((a) => a.toLowerCase().includes(q)) ||
-        (book.isbn && book.isbn.toLowerCase().includes(q)) ||
-        book.location.bookcase.toLowerCase().includes(q) ||
-        (activeLoan && activeLoan.borrowerName.toLowerCase().includes(q))
-      );
-    });
-  }, [books, loans, searchQuery, statusFilter]);
+  const overdueLoansCount = useMemo(
+    () => data.loans.filter((l) => !l.returnedAt && isLoanOverdue(l)).length,
+    [data.loans]
+  );
 
   const activeLoansCount = useMemo(
-    () => loans.filter((l) => !l.returnDate).length,
-    [loans]
+    () => data.loans.filter((l) => !l.returnedAt).length,
+    [data.loans]
   );
 
+  const availableBooks = useMemo(
+    () => data.books.filter((b) => !getActiveLoan(b.id, data.loans)),
+    [data.books, data.loans]
+  );
+
+  // Book CRUD
   const handleSaveBook = (
-    data: Omit<Book, 'id' | 'createdAt' | 'updatedAt' | 'status' | 'currentLoanId'>
+    bookData: Omit<Book, 'id' | 'createdAt'>,
+    existingId?: string,
+    quantity: number = 1
   ) => {
-    const now = new Date().toISOString();
-    if (editingBook) {
-      setBooks((prev) =>
-        prev.map((b) =>
-          b.id === editingBook.id ? { ...b, ...data, updatedAt: now } : b
-        )
-      );
-      setEditingBook(null);
+    if (existingId) {
+      setData((prev) => ({
+        ...prev,
+        books: prev.books.map((b) => (b.id === existingId ? { ...b, ...bookData } : b)),
+      }));
+      showToast(`“${bookData.title}” atualizado.`);
     } else {
-      const newBook: Book = {
-        ...data,
-        id: `book-${Date.now()}`,
-        status: 'available',
-        createdAt: now,
-        updatedAt: now,
-      };
-      setBooks((prev) => [newBook, ...prev]);
+      const count = Math.max(1, Math.min(50, Math.floor(quantity || 1)));
+      const now = new Date().toISOString();
+      const newBooks: Book[] = [];
+
+      for (let i = 0; i < count; i++) {
+        newBooks.push({
+          ...bookData,
+          position: bookData.position + i,
+          id: createId('bk'),
+          createdAt: now,
+        });
+      }
+
+      setData((prev) => ({
+        ...prev,
+        books: [...newBooks, ...prev.books],
+      }));
+      // Exibe imediatamente o primeiro exemplar recém-cadastrado na Estante Visual
+      setHighlightedBookId(newBooks[0].id);
+      setActiveTab('estantes');
+      showToast(
+        count > 1
+          ? `${count} exemplares de “${bookData.title}” adicionados e localizados na estante!`
+          : `“${bookData.title}” adicionado e localizado na estante!`
+      );
     }
-    setShowFormModal(false);
+    setEditingBook(null);
+    setPrefillLookup(null);
+    setPrefillIsbn(undefined);
   };
 
-  const handleDeleteBook = (bookId: string) => {
-    if (!window.confirm('Tem certeza que deseja excluir este livro da estante?')) return;
-    setBooks((prev) => prev.filter((b) => b.id !== bookId));
-    setSelectedBook(null);
+  const handleDeleteBook = (book: Book) => {
+    setData((prev) => ({
+      ...prev,
+      books: prev.books.filter((b) => b.id !== book.id),
+      loans: prev.loans.filter((l) => l.bookId !== book.id),
+    }));
+    if (selectedBookId === book.id) setSelectedBookId(null);
+    showToast(`“${book.title}” removido do acervo.`);
   };
 
-  const handleConfirmLoan = (data: {
-    direction: LoanDirection;
+  const handleChangeReadStatus = (bookId: string, status: ReadStatus) => {
+    setData((prev) => ({
+      ...prev,
+      books: prev.books.map((b) =>
+        b.id === bookId
+          ? {
+              ...b,
+              readStatus: status,
+              finishedAt: status === 'lido' ? b.finishedAt || getTodayISO() : undefined,
+            }
+          : b
+      ),
+    }));
+  };
+
+  // Shelves CRUD
+  const handleSaveShelf = (shelfData: Omit<Bookshelf, 'id'>, existingId?: string) => {
+    if (existingId) {
+      setData((prev) => ({
+        ...prev,
+        shelves: prev.shelves.map((s) => (s.id === existingId ? { ...s, ...shelfData } : s)),
+      }));
+      showToast(`Estante “${shelfData.name}” atualizada.`);
+    } else {
+      const newShelf: Bookshelf = {
+        ...shelfData,
+        id: createId('shelf'),
+      };
+      setData((prev) => ({
+        ...prev,
+        shelves: [...prev.shelves, newShelf],
+      }));
+      showToast(`Estante “${newShelf.name}” criada!`);
+    }
+  };
+
+  const handleQuickCreateShelf = (shelfData: Omit<Bookshelf, 'id'>): Bookshelf => {
+    const newShelf: Bookshelf = {
+      ...shelfData,
+      id: createId('shelf'),
+    };
+    setData((prev) => ({
+      ...prev,
+      shelves: [...prev.shelves, newShelf],
+    }));
+    showToast(`Estante “${newShelf.name}” criada e selecionada!`);
+    return newShelf;
+  };
+
+  const handleDeleteShelf = (shelfId: string) => {
+    setData((prev) => ({
+      ...prev,
+      shelves: prev.shelves.filter((s) => s.id !== shelfId),
+    }));
+    showToast('Estante removida.');
+  };
+
+  const handleReorganizeShelf = (shelfId: string, mode: 'titulo' | 'autor') => {
+    setData((prev) => {
+      const updated = prev.books.map((b) => ({ ...b }));
+      const shelf = prev.shelves.find((s) => s.id === shelfId);
+      if (!shelf) return prev;
+
+      for (let lvl = 1; lvl <= shelf.levels; lvl++) {
+        const levelBooks = updated
+          .filter((b) => b.shelfId === shelfId && b.shelfLevel === lvl)
+          .sort((a, b) => {
+            if (mode === 'titulo') {
+              return normalizeForSort(a.title).localeCompare(normalizeForSort(b.title), 'pt-BR');
+            }
+            const cmp = a.author.localeCompare(b.author, 'pt-BR');
+            return cmp !== 0
+              ? cmp
+              : normalizeForSort(a.title).localeCompare(normalizeForSort(b.title), 'pt-BR');
+          });
+        levelBooks.forEach((bk, idx) => {
+          bk.position = idx + 1;
+        });
+      }
+      return { ...prev, books: updated };
+    });
+  };
+
+  // Loans
+  const handleConfirmLend = (payload: {
+    bookId: string;
     borrowerName: string;
     borrowerContact?: string;
     loanDate: string;
-    dueDate?: string;
+    dueDate: string;
     notes?: string;
   }) => {
-    if (!lendingBook) return;
-    const loanId = `loan-${Date.now()}`;
-    const newLoan: LoanRecord = {
-      id: loanId,
-      bookId: lendingBook.id,
-      userId: currentUserId,
-      ...data,
+    const loan: LoanRecord = {
+      id: createId('ln'),
+      ...payload,
     };
-
-    setLoans((prev) => [newLoan, ...prev]);
-    setBooks((prev) =>
-      prev.map((b) =>
-        b.id === lendingBook.id
-          ? {
-              ...b,
-              status: data.direction === 'borrowed' ? 'borrowed' : 'loaned',
-              currentLoanId: loanId,
-              updatedAt: new Date().toISOString(),
-            }
-          : b
-      )
-    );
-    setLendingBook(null);
-    setSelectedBook(null);
+    setData((prev) => ({
+      ...prev,
+      loans: [loan, ...prev.loans],
+    }));
+    const book = data.books.find((b) => b.id === payload.bookId);
+    showToast(`Empréstimo registrado para ${payload.borrowerName}${book ? ` (${book.title})` : ''}.`);
   };
 
-  const handleAddUser = (userData: Omit<UserProfile, 'id'>) => {
-    const newUser: UserProfile = {
-      ...userData,
-      id: `user-${Date.now()}`,
-    };
-    setUsers((prev) => [...prev, newUser]);
-    setCurrentUserId(newUser.id);
+  const handleReturnLoan = (loanId: string) => {
+    const today = getTodayISO();
+    setData((prev) => ({
+      ...prev,
+      loans: prev.loans.map((l) => (l.id === loanId ? { ...l, returnedAt: today } : l)),
+    }));
+    showToast('Devolução registrada! O livro voltou para a estante.');
   };
 
-  const handleDeleteUser = (userId: string) => {
-    if (users.length <= 1) return;
-    setUsers((prev) => prev.filter((u) => u.id !== userId));
-    if (currentUserId === userId) {
-      const remaining = users.find((u) => u.id !== userId);
-      if (remaining) setCurrentUserId(remaining.id);
+  const handleExtendLoan = (loanId: string, extraDays: number) => {
+    setData((prev) => ({
+      ...prev,
+      loans: prev.loans.map((l) =>
+        l.id === loanId ? { ...l, dueDate: addDaysISO(l.dueDate, extraDays) } : l
+      ),
+    }));
+    showToast(`Prazo estendido em +${extraDays} dias.`);
+  };
+
+  // Navigation shortcuts
+  const handleLocateBook = (book: Book) => {
+    setHighlightedBookId(book.id);
+    setActiveTab('estantes');
+  };
+
+  const handleGenerateLabelForBook = (bookId: string) => {
+    setLabelPreselectedShelf(null);
+    setLabelPreselectedBooks([bookId]);
+    setActiveTab('etiquetas');
+  };
+
+  const handlePrintShelfLabels = (shelfId: string) => {
+    setLabelPreselectedBooks([]);
+    setLabelPreselectedShelf(shelfId);
+    setActiveTab('etiquetas');
+  };
+
+  // Import / Export / Reset
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const imported = await importLibraryJson(file);
+      setData(imported);
+      showToast(`Backup restaurado: ${imported.books.length} livros carregados.`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erro ao importar backup.', 'err');
+    } finally {
+      e.target.value = '';
+      setMenuOpen(false);
     }
   };
 
-  const handleReturnBook = (loanId: string) => {
-    const today = new Date().toISOString().slice(0, 10);
-    const targetLoan = loans.find((l) => l.id === loanId);
-    if (!targetLoan) return;
-
-    setLoans((prev) =>
-      prev.map((l) => (l.id === loanId ? { ...l, returnDate: today } : l))
-    );
-    setBooks((prev) =>
-      prev.map((b) =>
-        b.id === targetLoan.bookId
-          ? {
-              ...b,
-              status: 'available',
-              currentLoanId: undefined,
-              updatedAt: new Date().toISOString(),
-            }
-          : b
-      )
-    );
-    setSelectedBook(null);
+  const handleResetDemo = () => {
+    setData(createSeedData());
+    setMenuOpen(false);
+    showToast('Acervo de exemplo restaurado.');
   };
 
+  const handleClearAllData = async () => {
+    const emptyData: LibraryData = {
+      books: [],
+      shelves: data.shelves,
+      loans: [],
+    };
+    await clearAllLibraryData(emptyData);
+    setData(emptyData);
+    setSelectedBookId(null);
+    setHighlightedBookId(null);
+    showToast('Todos os dados foram limpos.');
+  };
+
+  const navItems: {
+    id: ActiveTab;
+    label: string;
+    shortLabel: string;
+    icon: React.FC<{ className?: string }>;
+    badge?: number;
+    badgeAlert?: boolean;
+  }[] = [
+    { id: 'catalogo', label: 'Catálogo', shortLabel: 'Catálogo', icon: BookOpen },
+    { id: 'estantes', label: 'Estante Visual', shortLabel: 'Estantes', icon: Library },
+    {
+      id: 'emprestimos',
+      label: 'Empréstimos',
+      shortLabel: 'Emprést.',
+      icon: HandHeart,
+      badge: activeLoansCount > 0 ? activeLoansCount : undefined,
+      badgeAlert: overdueLoansCount > 0,
+    },
+    { id: 'etiquetas', label: 'Etiquetas', shortLabel: 'Etiquetas', icon: Tag },
+  ];
+
   return (
-    <div className="min-h-screen bg-slate-50 pb-24 sm:pb-8">
-      {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
-              <Library className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="text-lg font-bold tracking-tight text-slate-900">
-                Minha Estante
-              </h1>
-              <p className="text-xs text-slate-500">
-                {books.length} {books.length === 1 ? 'livro' : 'livros'} •{' '}
-                {activeLoansCount} emprestado(s)
-              </p>
-            </div>
-          </div>
-
-          {/* Desktop Navigation */}
-          <nav className="hidden items-center gap-1 rounded-xl bg-slate-100 p-1 sm:flex">
-            <button
-              type="button"
-              onClick={() => setActiveTab('books')}
-              className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold transition ${
-                activeTab === 'books'
-                  ? 'bg-white text-indigo-600 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <BookOpen className="h-4 w-4" />
-              Livros
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('locator')}
-              className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold transition ${
-                activeTab === 'locator'
-                  ? 'bg-white text-indigo-600 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <MapPin className="h-4 w-4" />
-              Estante
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('loans')}
-              className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold transition ${
-                activeTab === 'loans'
-                  ? 'bg-white text-indigo-600 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Handshake className="h-4 w-4" />
-              Empréstimos
-              {activeLoansCount > 0 && (
-                <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                  {activeLoansCount}
-                </span>
-              )}
-            </button>
-          </nav>
-
+    <div className="min-h-screen paper-texture flex flex-col">
+      {/* Top Header */}
+      <header className="sticky top-0 z-30 bg-[#FFFDF9]/92 backdrop-blur-md border-b border-[#E2D9C9] no-print">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          {/* Brand */}
           <button
             type="button"
-            onClick={() => {
-              setEditingBook(null);
-              setShowFormModal(true);
-            }}
-            className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700"
+            onClick={() => setActiveTab('catalogo')}
+            className="flex items-center gap-2.5 text-left cursor-pointer shrink-0"
           >
-            <Plus className="h-4 w-4" />
-            <span className="hidden sm:inline">Novo Livro</span>
-            <span className="sm:hidden">Novo</span>
+            <div className="w-9 h-9 rounded-xl bg-[#24473A] text-[#FAF6EE] flex items-center justify-center shadow-xs">
+              <BookMarked className="w-5 h-5" />
+            </div>
+            <div className="leading-tight">
+              <h1 className="font-display text-xl font-semibold tracking-tight text-[#1D221F]">
+                Ex Libris
+              </h1>
+              <p className="text-[10px] uppercase tracking-[0.16em] text-[#767E78] font-medium hidden sm:block">
+                Biblioteca Pessoal
+              </p>
+            </div>
           </button>
+
+          {/* Desktop Navigation Tabs */}
+          <nav className="hidden md:flex items-center gap-1 p-1 rounded-xl bg-[#F6F2EA] border border-[#E2D9C9] shrink-0">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 lg:px-3.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                    active
+                      ? 'bg-[#FFFDF9] text-[#1D221F] shadow-xs border border-[#E2D9C9]/80'
+                      : 'text-[#4B534E] hover:text-[#1D221F] border border-transparent'
+                  }`}
+                >
+                  <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-[#B85C38]' : ''}`} />
+                  <span>{item.label}</span>
+                  {item.badge !== undefined && (
+                    <span
+                      className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-semibold shrink-0 ${
+                        item.badgeAlert
+                          ? 'bg-[#B4372F] text-white'
+                          : active
+                            ? 'bg-[#B85C38]/15 text-[#97482A]'
+                            : 'bg-[#E2D9C9] text-[#4B534E]'
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Primary Actions */}
+          <div className="flex items-center gap-1.5 lg:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setScannerOpen(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] text-[#1D221F] text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+              title="Escanear código de barras / ISBN"
+            >
+              <ScanBarcode className="w-4 h-4 text-[#B85C38] shrink-0" />
+              <span className="hidden sm:inline">Escanear</span>
+              <span className="hidden lg:inline">ISBN</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingBook(null);
+                setPrefillLookup(null);
+                setPrefillIsbn(undefined);
+                setBookFormOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 lg:px-3.5 py-2 rounded-xl bg-[#B85C38] hover:bg-[#97482A] text-white text-xs font-semibold whitespace-nowrap shrink-0 shadow-xs transition-colors cursor-pointer"
+            >
+              <Plus className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">Novo livro</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] text-[#1D221F] text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+              title="Configuração"
+            >
+              <Settings className="w-4 h-4 text-[#24473A] shrink-0" />
+              <span className="hidden lg:inline">Configuração</span>
+            </button>
+
+            {/* Backup Menu */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setMenuOpen((v) => !v)}
+                className="p-2 rounded-xl hover:bg-[#EFE9DE] text-[#4B534E] cursor-pointer"
+                aria-label="Mais opções"
+              >
+                <MoreVertical className="w-4 h-4" />
+              </button>
+              {menuOpen && (
+                <>
+                  <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
+                  <div className="absolute right-0 mt-2 w-56 rounded-xl bg-[#FFFDF9] border border-[#E2D9C9] shadow-xl py-1.5 z-20 text-xs">
+                    <div className="px-3 py-1.5 text-[10px] uppercase tracking-wider text-[#767E78] font-semibold">
+                      Backup dos dados
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        exportLibraryJson(data);
+                        setMenuOpen(false);
+                        showToast('Backup JSON exportado!');
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-[#F6F2EA] text-[#1D221F] cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5 text-[#24473A]" />
+                      Exportar backup (JSON)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        exportLibrarySqlite(data);
+                        setMenuOpen(false);
+                        showToast('Banco SQLite exportado!');
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-[#F6F2EA] text-[#1D221F] cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5 text-[#B85C38]" />
+                      Exportar banco (.sqlite)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-[#F6F2EA] text-[#1D221F] cursor-pointer"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-[#24473A]" />
+                      Importar backup (JSON)
+                    </button>
+                    <div className="my-1 border-t border-[#EFE9DE]" />
+                    <button
+                      type="button"
+                      onClick={handleResetDemo}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-[#FBE9E7] text-[#9A2E26] cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Restaurar livros de exemplo
+                    </button>
+                  </div>
+                </>
+              )}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="application/json,.json"
+                onChange={handleImportFile}
+                className="hidden"
+              />
+            </div>
+          </div>
         </div>
+
+        {/* Mobile Tab Strip */}
+        <nav className="md:hidden border-t border-[#EFE9DE] bg-[#FBF7F0] px-2 py-1.5 grid grid-cols-4 gap-1">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`relative flex flex-col items-center justify-center py-1.5 rounded-lg text-[10px] font-medium cursor-pointer ${
+                  active ? 'bg-white text-[#1D221F] shadow-xs' : 'text-[#767E78]'
+                }`}
+              >
+                <Icon className={`w-4 h-4 mb-0.5 ${active ? 'text-[#B85C38]' : ''}`} />
+                <span>{item.shortLabel}</span>
+                {item.badge !== undefined && (
+                  <span
+                    className={`absolute top-1 right-2.5 w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center ${
+                      item.badgeAlert ? 'bg-[#B4372F] text-white' : 'bg-[#B85C38] text-white'
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto max-w-6xl px-4 py-6">
-        {activeTab === 'books' && (
-          <div className="space-y-5">
-            {/* Search & Status Filter */}
-            <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs sm:flex-row sm:items-center">
-              <div className="relative flex-1">
-                <Search className="absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Buscar por título, autor, ISBN ou estante..."
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pr-4 pl-10 text-sm focus:border-indigo-500 focus:bg-white focus:outline-none"
-                />
-              </div>
-              <div className="flex gap-1.5">
-                {(['all', 'available', 'loaned'] as const).map((status) => (
-                  <button
-                    key={status}
-                    type="button"
-                    onClick={() => setStatusFilter(status)}
-                    className={`rounded-xl px-3 py-2 text-xs font-semibold transition ${
-                      statusFilter === status
-                        ? 'bg-slate-900 text-white'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                    }`}
-                  >
-                    {status === 'all'
-                      ? 'Todos'
-                      : status === 'available'
-                      ? 'Disponíveis'
-                      : 'Emprestados'}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Book Grid */}
-            {filteredBooks.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
-                <BookOpen className="mx-auto h-12 w-12 text-slate-300" />
-                <h3 className="mt-3 text-base font-semibold text-slate-800">
-                  Nenhum livro encontrado
-                </h3>
-                <p className="mt-1 text-sm text-slate-500">
-                  Cadastre um novo livro usando código de barras, ISBN, QR Code ou foto da capa.
-                </p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {filteredBooks.map((book) => (
-                  <button
-                    key={book.id}
-                    type="button"
-                    onClick={() => setSelectedBook(book)}
-                    className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-xs transition hover:border-indigo-300 hover:shadow-md"
-                  >
-                    <div className="flex gap-3.5">
-                      <div className="flex h-28 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-100 bg-slate-100">
-                        {book.coverUrl ? (
-                          <img
-                            src={book.coverUrl}
-                            alt={book.title}
-                            className="h-full w-full object-cover transition group-hover:scale-105"
-                          />
-                        ) : (
-                          <BookOpen className="h-7 w-7 text-slate-300" />
-                        )}
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-                        <div className="mb-1">
-                          {book.status === 'available' ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-                              <CheckCircle2 className="h-3 w-3" />
-                              Na estante
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">
-                              <Clock className="h-3 w-3" />
-                              Emprestado
-                            </span>
-                          )}
-                        </div>
-                        <h3 className="line-clamp-2 text-sm font-bold text-slate-900">
-                          {book.title}
-                        </h3>
-                        <p className="mt-0.5 truncate text-xs text-slate-500">
-                          {book.authors.join(', ') || 'Autor não informado'}
-                        </p>
-                        <p className="mt-2 line-clamp-2 text-xs text-slate-600">
-                          {book.summary || 'Sem resumo cadastrado.'}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-[11px] text-slate-500">
-                      <span className="flex items-center gap-1 font-medium text-emerald-700">
-                        <MapPin className="h-3.5 w-3.5" />
-                        {book.location.bookcase} • Prat. {book.location.shelf} ({book.location.position})
-                      </span>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {activeTab === 'locator' && (
-          <ShelfLocatorView
-            books={books}
-            onSelectBook={(book) => setSelectedBook(book)}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+        {activeTab === 'catalogo' && (
+          <CatalogView
+            books={data.books}
+            shelves={data.shelves}
+            loans={data.loans}
+            onSelectBook={(b) => setSelectedBookId(b.id)}
+            onLocateBook={handleLocateBook}
+            onChangeReadStatus={handleChangeReadStatus}
+            onOpenLend={(b) => {
+              setLendTargetBook(b);
+              setLendModalOpen(true);
+            }}
+            onReturnLoan={handleReturnLoan}
+            onOpenScanner={() => setScannerOpen(true)}
+            onOpenAddBook={() => {
+              setEditingBook(null);
+              setPrefillLookup(null);
+              setPrefillIsbn(undefined);
+              setBookFormOpen(true);
+            }}
           />
         )}
 
-        {activeTab === 'loans' && (
+        {activeTab === 'estantes' && (
+          <BookshelfMapView
+            shelves={data.shelves}
+            books={data.books}
+            loans={data.loans}
+            highlightedBookId={highlightedBookId}
+            onClearHighlight={() => setHighlightedBookId(null)}
+            onSelectBook={(b) => setSelectedBookId(b.id)}
+            onSaveShelf={handleSaveShelf}
+            onDeleteShelf={handleDeleteShelf}
+            onReorganizeShelf={handleReorganizeShelf}
+            onPrintShelfLabels={handlePrintShelfLabels}
+          />
+        )}
+
+        {activeTab === 'emprestimos' && (
           <LoansView
-            books={books}
-            loans={loans}
-            onReturnBook={handleReturnBook}
+            books={data.books}
+            shelves={data.shelves}
+            loans={data.loans}
+            onReturnLoan={handleReturnLoan}
+            onExtendLoan={handleExtendLoan}
+            onOpenNewLoan={() => {
+              setLendTargetBook(null);
+              setLendModalOpen(true);
+            }}
+            onSelectBook={(b) => setSelectedBookId(b.id)}
+            onLocateBook={handleLocateBook}
+          />
+        )}
+
+        {activeTab === 'etiquetas' && (
+          <LabelsView
+            books={data.books}
+            shelves={data.shelves}
+            preselectedBookIds={labelPreselectedBooks}
+            preselectedShelfId={labelPreselectedShelf}
           />
         )}
       </main>
 
-      {/* Mobile Bottom Navigation */}
-      <nav className="fixed right-0 bottom-0 left-0 z-30 flex items-center justify-around border-t border-slate-200 bg-white/95 px-2 py-2 backdrop-blur-md sm:hidden">
+      {/* Subtle Footer */}
+      <footer className="border-t border-[#E2D9C9] bg-[#FBF7F0]/60 py-4 px-6 text-center text-[11px] text-[#767E78] no-print">
+        Ex Libris · Seus livros, empréstimos e estantes ficam salvos localmente neste navegador. Use{' '}
         <button
           type="button"
-          onClick={() => setActiveTab('books')}
-          className={`flex flex-col items-center gap-0.5 rounded-xl px-4 py-1.5 text-[11px] font-semibold ${
-            activeTab === 'books' ? 'text-indigo-600' : 'text-slate-500'
+          onClick={() => exportLibraryJson(data)}
+          className="text-[#24473A] font-medium hover:underline cursor-pointer"
+        >
+          Exportar backup
+        </button>{' '}
+        para guardar uma cópia.
+      </footer>
+
+      {/* Modals & Drawers */}
+      <BarcodeScannerModal
+        open={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        existingBooks={data.books}
+        shelves={data.shelves}
+        onSelectLookupResult={(result) => {
+          setEditingBook(null);
+          setPrefillLookup(result);
+          setPrefillIsbn(undefined);
+          setBookFormOpen(true);
+        }}
+        onRegisterManualIsbn={(isbn) => {
+          setEditingBook(null);
+          setPrefillLookup(null);
+          setPrefillIsbn(isbn);
+          setBookFormOpen(true);
+        }}
+        onLocateExistingBook={(book) => handleLocateBook(book)}
+      />
+
+      <BookFormModal
+        open={bookFormOpen}
+        onClose={() => {
+          setBookFormOpen(false);
+          setEditingBook(null);
+          setPrefillLookup(null);
+          setPrefillIsbn(undefined);
+        }}
+        onSave={handleSaveBook}
+        editingBook={editingBook}
+        prefillLookup={prefillLookup}
+        prefillIsbn={prefillIsbn}
+        shelves={data.shelves}
+        existingBooks={data.books}
+        onOpenScanner={() => setScannerOpen(true)}
+        onCreateShelf={handleQuickCreateShelf}
+      />
+
+      <BookDetailDrawer
+        book={selectedBook}
+        onClose={() => setSelectedBookId(null)}
+        shelves={data.shelves}
+        loans={data.loans}
+        onEdit={(book) => {
+          setEditingBook(book);
+          setPrefillLookup(null);
+          setPrefillIsbn(undefined);
+          setBookFormOpen(true);
+        }}
+        onDelete={handleDeleteBook}
+        onChangeReadStatus={handleChangeReadStatus}
+        onLocateOnShelf={handleLocateBook}
+        onOpenLend={(book) => {
+          setLendTargetBook(book);
+          setLendModalOpen(true);
+        }}
+        onReturnLoan={handleReturnLoan}
+        onGenerateLabel={handleGenerateLabelForBook}
+      />
+
+      <LendModal
+        open={lendModalOpen}
+        onClose={() => setLendModalOpen(false)}
+        book={lendTargetBook}
+        availableBooks={availableBooks}
+        onConfirmLend={handleConfirmLend}
+      />
+
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        totalBooks={data.books.length}
+        totalShelves={data.shelves.length}
+        totalLoans={data.loans.length}
+        onClearAllData={handleClearAllData}
+      />
+
+      {/* Toast Notification */}
+      {toast && (
+        <div
+          className={`fixed bottom-5 right-5 z-[60] flex items-center gap-2 px-4 py-3 rounded-xl shadow-lg border text-xs font-medium no-print transition-all ${
+            toast.type === 'err'
+              ? 'bg-[#9A2E26] text-white border-[#7D241E]'
+              : 'bg-[#1D221F] text-[#FAF6EE] border-[#363E39]'
           }`}
         >
-          <BookOpen className="h-5 w-5" />
-          Livros
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('locator')}
-          className={`flex flex-col items-center gap-0.5 rounded-xl px-4 py-1.5 text-[11px] font-semibold ${
-            activeTab === 'locator' ? 'text-indigo-600' : 'text-slate-500'
-          }`}
-        >
-          <MapPin className="h-5 w-5" />
-          Estante
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('loans')}
-          className={`relative flex flex-col items-center gap-0.5 rounded-xl px-4 py-1.5 text-[11px] font-semibold ${
-            activeTab === 'loans' ? 'text-indigo-600' : 'text-slate-500'
-          }`}
-        >
-          <Handshake className="h-5 w-5" />
-          Empréstimos
-          {activeLoansCount > 0 && (
-            <span className="absolute top-1 right-2.5 flex h-4 w-4 items-center justify-center rounded-full bg-amber-500 text-[9px] font-bold text-white">
-              {activeLoansCount}
-            </span>
+          {toast.type === 'err' ? (
+            <AlertCircle className="w-4 h-4 shrink-0" />
+          ) : (
+            <Check className="w-4 h-4 text-[#7EC19F] shrink-0" />
           )}
-        </button>
-      </nav>
-
-      {/* Modals */}
-      {showFormModal && (
-        <BookFormModal
-          initialBook={editingBook}
-          existingBookcases={existingBookcases}
-          onSave={handleSaveBook}
-          onClose={() => {
-            setShowFormModal(false);
-            setEditingBook(null);
-          }}
-        />
-      )}
-
-      {selectedBook && (
-        <BookDetailModal
-          book={selectedBook}
-          activeLoan={loans.find((l) => l.id === selectedBook.currentLoanId && !l.returnDate)}
-          onEdit={() => {
-            setEditingBook(selectedBook);
-            setSelectedBook(null);
-            setShowFormModal(true);
-          }}
-          onDelete={() => handleDeleteBook(selectedBook.id)}
-          onLend={() => setLendingBook(selectedBook)}
-          onReturn={handleReturnBook}
-          onClose={() => setSelectedBook(null)}
-        />
-      )}
-
-      {lendingBook && (
-        <LoanModal
-          book={lendingBook}
-          onConfirm={handleConfirmLoan}
-          onClose={() => setLendingBook(null)}
-        />
+          <span>{toast.text}</span>
+        </div>
       )}
     </div>
   );
 }
-
 export default App;
