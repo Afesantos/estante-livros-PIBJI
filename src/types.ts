@@ -1,64 +1,71 @@
-export type BookStatus = 'available' | 'loaned' | 'borrowed' | 'partially_loaned';
+export type ReadStatus = 'lido' | 'lendo' | 'nao_lido';
 
-export type LoanDirection = 'lent' | 'borrowed';
+export type SortOption =
+  | 'titulo_asc'
+  | 'titulo_desc'
+  | 'autor_asc'
+  | 'localizacao'
+  | 'recentes'
+  | 'paginas_desc'
+  | 'ano_desc';
 
-export interface UserProfile {
+export type GroupOption = 'nenhum' | 'autor' | 'estante' | 'status' | 'genero';
+
+export type CatalogLayout = 'grid' | 'list' | 'table';
+
+export type ActiveTab = 'catalogo' | 'estantes' | 'emprestimos' | 'etiquetas';
+
+export type LabelTemplate = 'lombada' | 'completa' | 'prateleira';
+
+export interface Bookshelf {
   id: string;
-  name: string;
-  email?: string;
-  phone?: string;
-}
-
-export interface ShelfLocation {
-  /** Nome ou código da estante/setor (ex: "Estante A", "Sala", "Escritório") */
-  bookcase: string;
-  /** Número ou nome da prateleira (ex: 1, 2, 3...) */
-  shelf: number;
-  /** Posição horizontal na prateleira: Esquerda, Centro, Direita ou número */
-  position: string;
-  /** Observação adicional (ex: "Atrás dos livros de ficção", "Corredor 2") */
-  notes?: string;
-}
-
-export interface LoanRecord {
-  id: string;
-  bookId: string;
-  /** 'lent' = emprestei para alguém | 'borrowed' = peguei emprestado de alguém */
-  direction: LoanDirection;
-  /** Nome da pessoa (quem pegou emprestado ou quem emprestou para o usuário) */
-  borrowerName: string;
-  borrowerContact?: string;
-  /** Usuário que registrou / participa do empréstimo */
-  userId?: string;
-  loanDate: string; // ISO date string
-  dueDate?: string; // ISO date string
-  returnDate?: string; // ISO date string when returned
-  notes?: string;
+  code: string; // e.g., "A", "B", "EST-1"
+  name: string; // e.g., "Estante da Sala"
+  room: string; // e.g., "Sala de Estar"
+  levels: number; // number of shelves/prateleiras
+  accentColor: string; // hex color for shelf tags
+  shelfLabels?: Record<number, string>; // optional category name per shelf level
+  description?: string;
 }
 
 export interface Book {
   id: string;
   title: string;
-  authors: string[];
-  isbn?: string;
-  barcode?: string;
-  qrData?: string;
+  subtitle?: string;
+  author: string;
+  isbn: string; // ISBN-13, ISBN-10, or custom internal barcode code
   publisher?: string;
-  publishedYear?: string;
-  pageCount?: number;
-  category?: string;
-  /** Breve resumo / sinopse do livro */
-  summary: string;
-  /** URL da capa ou imagem capturada em base64 */
+  year?: number;
+  pages?: number;
+  genre: string;
+  language?: string;
   coverUrl?: string;
-  /** Quantidade de exemplares deste mesmo livro na estante (padrão: 1) */
-  quantity: number;
-  /** Localização física na estante */
-  location: ShelfLocation;
-  status: BookStatus;
-  currentLoanId?: string;
-  createdAt: string;
-  updatedAt: string;
+  spineColor: string;
+  readStatus: ReadStatus;
+  rating?: number; // 1 to 5
+  synopsis?: string;
+  notes?: string;
+  shelfId: string;
+  shelfLevel: number; // 1-indexed from top (Prateleira 1 = topo)
+  position: number; // 1-indexed from left
+  createdAt: string; // ISO date
+  finishedAt?: string; // ISO date
 }
 
-export type AppTab = 'books' | 'locator' | 'loans' | 'add';
+export interface LoanRecord {
+  id: string;
+  bookId: string;
+  borrowerName: string;
+  borrowerContact?: string;
+  loanDate: string; // YYYY-MM-DD
+  dueDate: string; // YYYY-MM-DD
+  returnedAt?: string; // ISO timestamp or YYYY-MM-DD
+  notes?: string;
+}
+
+export interface LibraryData {
+  version: number;
+  shelves: Bookshelf[];
+  books: Book[];
+  loans: LoanRecord[];
+}
