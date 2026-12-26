@@ -167,21 +167,13 @@ export const BookshelfMapView: React.FC<BookshelfMapViewProps> = ({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2">
-          {finderQuery && (
+        {finderQuery && (
+          <div className="flex items-center justify-end">
             <span className="text-xs font-medium text-[#24473A] bg-[#E3ECE7] px-3 py-1.5 rounded-full">
               {matchingBookIds.size} encontrado{matchingBookIds.size !== 1 ? 's' : ''}
             </span>
-          )}
-          <button
-            type="button"
-            onClick={openNewShelf}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#24473A] hover:bg-[#1B362C] text-white text-xs font-medium cursor-pointer shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            Nova estante
-          </button>
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Feedback Toast */}
@@ -263,6 +255,19 @@ export const BookshelfMapView: React.FC<BookshelfMapViewProps> = ({
 
       {/* Physical Bookshelves */}
       <div className="space-y-8">
+        {shelves.length === 0 && (
+          <div className="bg-[#FFFDF9] border border-dashed border-[#D8CEBC] rounded-2xl p-8 text-center space-y-3">
+            <p className="text-sm text-[#4B534E]">Nenhuma estante cadastrada ainda.</p>
+            <button
+              type="button"
+              onClick={openNewShelf}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#24473A] hover:bg-[#1B362C] text-white text-xs font-medium cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              Nova estante
+            </button>
+          </div>
+        )}
         {shelves.map((shelf) => {
           const shelfBooks = books.filter((b) => b.shelfId === shelf.id);
           const levels = Array.from({ length: shelf.levels }, (_, i) => i + 1);
@@ -335,6 +340,15 @@ export const BookshelfMapView: React.FC<BookshelfMapViewProps> = ({
                     title="Editar estante"
                   >
                     <Pencil className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openNewShelf}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#24473A] hover:bg-[#1B362C] text-white text-[11px] font-medium cursor-pointer shrink-0"
+                    title="Criar nova estante"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Nova estante
                   </button>
                   {shelves.length > 1 && shelfBooks.length === 0 && (
                     <button

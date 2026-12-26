@@ -9,6 +9,7 @@ import {
   Sparkles,
   Check,
   Plus,
+  Camera,
 } from 'lucide-react';
 import { Book, Bookshelf, ReadStatus } from '../types';
 import {
@@ -20,7 +21,6 @@ import {
 } from '../utils/location';
 import { lookupBookByIsbn, IsbnLookupResult } from '../services/isbnLookup';
 import { BarcodeDisplay } from './BarcodeDisplay';
-import { BookCover } from './BookCover';
 import { isValidIsbn13 } from '../hooks/useUsbScanner';
 
 const LAST_SHELF_STORAGE_KEY = 'ex_libris_last_shelf_id';
@@ -54,7 +54,6 @@ interface BookFormModalProps {
   editingBook?: Book | null;
   prefillLookup?: IsbnLookupResult | null;
   prefillIsbn?: string;
-  isCopyMode?: boolean;
   shelves: Bookshelf[];
   existingBooks: Book[];
   onOpenScanner: () => void;
@@ -91,13 +90,13 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
   editingBook,
   prefillLookup,
   prefillIsbn,
-  isCopyMode = false,
   shelves,
   existingBooks,
   onOpenScanner,
   onCreateShelf,
 }) => {
   const defaultShelfId = getRememberedShelfId(shelves);
+  const scanImageSrc = `${((import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL || './')}scan-me.jpeg`;
 
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
@@ -123,9 +122,11 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
   const [newShelfCode, setNewShelfCode] = useState('');
   const [newShelfLevels, setNewShelfLevels] = useState(4);
   const isbnInputRef = useRef<HTMLInputElement | null>(null);
+  const submitButtonRef = useRef<HTMLButtonElement | null>(null);
+  const coverFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [showScanImage, setShowScanImage] = useState(false);
   const [fetching, setFetching] = useState(false);
   const [fetchMsg, setFetchMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-  const [confirmDuplicate, setConfirmDuplicate] = useState(false);
 
   const cleanedIsbnInput = cleanIsbn(isbn);
   const isbn13Valido = isValidIsbn13(cleanedIsbnInput);
@@ -134,19 +135,14 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
     (cleanedIsbnInput.startsWith('978') || cleanedIsbnInput.startsWith('979')) &&
     !isbn13Valido;
 
-  const duplicateMatches = !editingBook && cleanedIsbnInput.length >= 10
-    ? existingBooks.filter((b) => cleanIsbn(b.isbn) === cleanedIsbnInput)
-    : [];
-  const hasDuplicateIsbn = duplicateMatches.length > 0;
-
   useEffect(() => {
     if (!open) return;
     setFetchMsg(null);
-    setConfirmDuplicate(false);
     setShowNewShelf(false);
     setNewShelfName('');
     setNewShelfCode('');
     setNewShelfLevels(4);
+    setShowScanImage(Boolean(prefillLookup));
 
     if (editingBook) {
       setTitle(editingBook.title);
@@ -216,11 +212,13 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
 
   useEffect(() => {
     if (!open) return;
+    // Mantém o foco sempre no botão "Adicionar à estante" (e nunca na caixa de ISBN).
+    isbnInputRef.current?.blur();
     const timer = window.setTimeout(() => {
-      isbnInputRef.current?.focus();
-    }, 50);
+      submitButtonRef.current?.focus();
+    }, 60);
     return () => window.clearTimeout(timer);
-  }, [open]);
+  }, [open, prefillLookup, prefillIsbn, editingBook]);
 
   const selectedShelf = shelves.find((s) => s.id === shelfId);
   const maxLevels = selectedShelf?.levels || 1;
@@ -263,6 +261,21 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
     setNewShelfName('');
     setNewShelfCode('');
     setNewShelfLevels(4);
+    setShowScanImage(Boolean(prefillLookup));
+  };
+
+  const handleCoverFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setCoverUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
   };
 
   const handleLevelChange = (newLevel: number) => {
@@ -285,7 +298,7 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
       if (!data) {
         setFetchMsg({
           type: 'err',
-          text: 'Não encontrado na BrasilAPI / Google Books / Open Library / Apple Books. Preencha manualmente.',
+          text: 'Não encontrado no Google Books / Open Library. Preencha manualmente.',
         });
         return;
       }
@@ -301,16 +314,8 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
       if (data.synopsis) setSynopsis(data.synopsis);
       setIsbn(data.isbn);
       setSpineColor(pickSpineColor(data.title));
-      const missing: string[] = [];
-      if (!data.author) missing.push('autor');
-      if (!data.coverUrl) missing.push('capa');
-      setFetchMsg({
-        type: 'ok',
-        text:
-          missing.length > 0
-            ? `Dados obtidos via ${data.source} (sem ${missing.join(' e ')} nas bases — complete manualmente se quiser).`
-            : `Dados obtidos via ${data.source}.`,
-      });
+      setShowScanImage(true);
+      setFetchMsg({ type: 'ok', text: `Dados obtidos via ${data.source}.` });
     } catch (err) {
       setFetchMsg({
         type: 'err',
@@ -318,16 +323,17 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
       });
     } finally {
       setFetching(false);
+      // Move o foco sempre para o botão "Adicionar à estante" após a busca/escaneamento
+      isbnInputRef.current?.blur();
+      window.setTimeout(() => {
+        submitButtonRef.current?.focus();
+      }, 60);
     }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !author.trim()) return;
-    if (hasDuplicateIsbn && !isCopyMode && !confirmDuplicate) {
-      setConfirmDuplicate(true);
-      return;
-    }
     saveRememberedShelfId(shelfId);
     const finalIsbn = isbn.trim() || generateInternalCode(existingBooks.length + 1);
     onSave(
@@ -364,13 +370,13 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1D221F]/55 backdrop-blur-[2px] p-2.5 sm:p-4 no-print">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1D221F]/55 backdrop-blur-[2px] p-4 no-print">
       <form
         onSubmit={handleSubmit}
         className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[92vh]"
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-2 px-4 sm:px-6 py-3 sm:py-4 border-b border-[#E2D9C9] bg-[#FBF7F0] shrink-0">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[#E2D9C9] bg-[#FBF7F0]">
           <div>
             <h2 className="font-display text-xl font-semibold text-[#1D221F]">
               {editingBook ? 'Editar livro' : 'Registrar novo livro'}
@@ -389,10 +395,10 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
         </div>
 
         {/* Form Body */}
-        <div className="p-4 sm:p-6 overflow-y-auto space-y-4 sm:space-y-5 flex-1">
+        <div className="p-6 overflow-y-auto space-y-5">
           {/* ISBN Lookup strip */}
-          <div className="p-3 sm:p-4 rounded-xl bg-[#F6F2EA] border border-[#E2D9C9] space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="p-4 rounded-xl bg-[#F6F2EA] border border-[#E2D9C9] space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
               <label className="text-xs font-semibold uppercase tracking-wider text-[#4B534E]">
                 Código de Barras / ISBN
               </label>
@@ -418,15 +424,12 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
                 </button>
               </div>
             </div>
-            <div className="flex flex-col sm:flex-row gap-2">
+            <div className="flex gap-2">
               <input
                 ref={isbnInputRef}
                 type="text"
                 value={isbn}
-                onChange={(e) => {
-                  setIsbn(e.target.value);
-                  setConfirmDuplicate(false);
-                }}
+                onChange={(e) => setIsbn(e.target.value)}
                 onKeyDown={(e) => {
                   // Permite bipar com scanner USB dentro do campo e buscar sem salvar o form
                   if (e.key === 'Enter') {
@@ -434,14 +437,14 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
                     handleAutoFillByIsbn();
                   }
                 }}
-                placeholder="Ex: 9788535914849"
-                className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-[#D8CEBC] bg-white font-mono text-sm focus:outline-none focus:ring-2 focus:ring-[#24473A]/30"
+                placeholder="Ex: 9788535914849 (bipe com scanner USB ou digite)"
+                className="flex-1 px-3 py-2 rounded-lg border border-[#D8CEBC] bg-white font-mono text-sm focus:outline-none focus:ring-2 focus:ring-[#24473A]/30"
               />
               <button
                 type="button"
                 onClick={handleAutoFillByIsbn}
                 disabled={fetching}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#24473A] hover:bg-[#1B362C] text-white text-xs font-medium disabled:opacity-60 cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#24473A] hover:bg-[#1B362C] text-white text-xs font-medium disabled:opacity-60 cursor-pointer shrink-0"
               >
                 {fetching ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -477,31 +480,6 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
                 {fetchMsg.text}
               </p>
             )}
-            {isCopyMode && (
-              <div className="rounded-lg border border-[#24473A]/30 bg-[#E3ECE7]/70 px-3 py-2 text-xs text-[#1E4636] flex items-center gap-2">
-                <Check className="w-4 h-4 shrink-0" />
-                <span>
-                  Acrescentando outra cópia — revise ou altere os dados abaixo antes de salvar.
-                </span>
-              </div>
-            )}
-            {hasDuplicateIsbn && !isCopyMode && (
-              <div className="rounded-lg border border-[#E5C9A8] bg-[#F7EFE0] px-3 py-2.5 text-xs text-[#7D5211] space-y-1.5">
-                <div className="flex items-start gap-2 font-semibold">
-                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#B9832F]" />
-                  <span>
-                    Este livro já existe no banco de dados ({duplicateMatches.length} cópia
-                    {duplicateMatches.length !== 1 ? 's' : ''}: “{duplicateMatches[0].title}”).
-                    Deseja acrescentar outra cópia?
-                  </span>
-                </div>
-                {confirmDuplicate && (
-                  <p className="text-[11px] text-[#7D5211] pl-6">
-                    Clique em <strong>“Sim, acrescentar outra cópia”</strong> abaixo para confirmar.
-                  </p>
-                )}
-              </div>
-            )}
             {isbn.trim().length >= 5 && (
               <div className="pt-1 flex items-center gap-3">
                 <div className="bg-white px-2.5 py-1 rounded border border-[#E2D9C9]">
@@ -512,36 +490,27 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
             )}
           </div>
 
-          {/* Preview + Main Metadata */}
-          {(title.trim() || coverUrl.trim()) && (
-            <div className="flex items-center gap-3.5 p-3 rounded-xl bg-[#FBF7F0] border border-[#E2D9C9]">
-              <div className="w-14 shrink-0">
-                <BookCover
-                  book={{
-                    title: title || 'Sem título',
-                    author: author || 'Autor não informado',
-                    spineColor,
-                    coverUrl: coverUrl.trim() || undefined,
-                    genre: genre || 'Geral',
-                    year: year ? Number(year) : undefined,
-                  }}
-                />
-              </div>
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <span className="text-[10px] uppercase tracking-wider font-semibold text-[#767E78] block">
-                  Prévia dos dados que serão salvos
-                </span>
-                <p className="font-display font-semibold text-sm text-[#1D221F] truncate">
-                  {title || 'Sem título'}
+          {/* Imagem exibida após a pesquisa de um livro */}
+          {showScanImage && (
+            <div className="rounded-xl overflow-hidden border border-[#E2D9C9] bg-[#FBF7F0] flex items-center gap-3.5 p-3">
+              <img
+                src={scanImageSrc}
+                alt="Câmera do celular apontada para o ISBN do livro"
+                className="w-20 h-24 object-cover rounded-lg border border-[#D8CEBC] shrink-0"
+              />
+              <div className="space-y-1 min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#24473A]">
+                  Livro pesquisado via ISBN
+                </p>
+                <p className="text-sm font-semibold text-[#1D221F] truncate">
+                  {title || 'Confira os dados abaixo'}
                 </p>
                 <p className="text-xs text-[#4B534E] truncate">
-                  {author || 'Informe o nome do autor abaixo'}
+                  {author || 'Autor não informado'}
                 </p>
-                {!coverUrl.trim() && (
-                  <p className="text-[11px] text-[#767E78]">
-                    Sem foto de capa — será usada a capa personalizada ou cole uma URL abaixo.
-                  </p>
-                )}
+                <p className="text-[11px] text-[#767E78]">
+                  Revise as informações e clique em <strong>Adicionar à estante</strong>.
+                </p>
               </div>
             </div>
           )}
@@ -644,8 +613,8 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
                 </span>
               )}
             </div>
-            <div className={`grid gap-3 ${editingBook ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2 sm:grid-cols-4'}`}>
-              <div className="col-span-2 sm:col-span-1">
+            <div className={`grid grid-cols-1 gap-3 ${editingBook ? 'sm:grid-cols-3' : 'sm:grid-cols-4'}`}>
+              <div>
                 <div className="flex items-center justify-between gap-2 mb-1">
                   <label className="block text-[11px] font-medium text-[#767E78]">Estante</label>
                   {onCreateShelf && (
@@ -772,7 +741,7 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
               </p>
             )}
             {conflictingBook && (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#875813] bg-[#F7EFE0] border border-[#E5C9A8] rounded-lg px-3 py-2">
+              <div className="flex items-center justify-between gap-2 text-xs text-[#875813] bg-[#F7EFE0] border border-[#E5C9A8] rounded-lg px-3 py-2">
                 <span className="flex items-center gap-1.5">
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                   Posição ocupada por “{conflictingBook.title}”.
@@ -866,17 +835,53 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
 
           {/* Cover URL & Notes */}
           <div className="grid grid-cols-1 gap-4">
-            <div>
-              <label className="block text-xs font-medium text-[#4B534E] mb-1">
-                URL da capa (opcional — preenchida automaticamente pelo ISBN)
-              </label>
+            <div className="flex items-start gap-4">
+              <button
+                type="button"
+                onClick={() => coverFileInputRef.current?.click()}
+                title="Clique ou toque para abrir a câmera e capturar a nova capa"
+                className="group relative w-20 h-28 rounded-lg border border-[#D8CEBC] bg-[#F6F2EA] overflow-hidden shrink-0 flex items-center justify-center cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#24473A]/40"
+              >
+                {coverUrl ? (
+                  <img
+                    src={coverUrl}
+                    alt={title || 'Capa do livro'}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className="flex flex-col items-center gap-1 text-[#767E78] px-1 text-center">
+                    <Camera className="w-5 h-5" />
+                    <span className="text-[10px] leading-tight">Enviar capa</span>
+                  </div>
+                )}
+                <div className="absolute inset-0 bg-[#1D221F]/55 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white text-[10px] font-medium gap-1">
+                  <Camera className="w-4 h-4" />
+                  <span>Abrir câmera</span>
+                </div>
+              </button>
               <input
-                type="url"
-                value={coverUrl}
-                onChange={(e) => setCoverUrl(e.target.value)}
-                placeholder="https://..."
-                className="w-full px-3 py-2 rounded-lg border border-[#D8CEBC] bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#24473A]/30"
+                ref={coverFileInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={handleCoverFileChange}
+                className="hidden"
               />
+              <div className="flex-1 min-w-0">
+                <label className="block text-xs font-medium text-[#4B534E] mb-1">
+                  Capa do livro (clique na imagem ao lado ou informe a URL)
+                </label>
+                <input
+                  type="url"
+                  value={coverUrl}
+                  onChange={(e) => setCoverUrl(e.target.value)}
+                  placeholder="https://..."
+                  className="w-full px-3 py-2 rounded-lg border border-[#D8CEBC] bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#24473A]/30"
+                />
+                <p className="text-[11px] text-[#767E78] mt-1">
+                  Toque ou clique na miniatura para abrir a câmera e capturar a nova capa (ou cole uma URL acima).
+                </p>
+              </div>
             </div>
 
             <div>
@@ -904,7 +909,7 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-4 sm:px-6 py-3 sm:py-4 border-t border-[#E2D9C9] bg-[#FBF7F0] flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 sm:gap-2.5 shrink-0">
+        <div className="px-6 py-4 border-t border-[#E2D9C9] bg-[#FBF7F0] flex items-center justify-end gap-2.5">
           <button
             type="button"
             onClick={onClose}
@@ -913,16 +918,15 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
             Cancelar
           </button>
           <button
+            ref={submitButtonRef}
             type="submit"
-            className="px-5 py-2 rounded-xl bg-[#B85C38] hover:bg-[#97482A] text-white text-sm font-medium transition-colors cursor-pointer"
+            className="px-5 py-2 rounded-xl bg-[#B85C38] hover:bg-[#97482A] text-white text-sm font-medium transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#24473A]"
           >
             {editingBook
               ? 'Salvar alterações'
-              : confirmDuplicate || isCopyMode
-                ? 'Sim, acrescentar outra cópia'
-                : quantity > 1
-                  ? `Adicionar ${quantity} exemplares`
-                  : 'Adicionar à estante'}
+              : quantity > 1
+                ? `Adicionar ${quantity} exemplares`
+                : 'Adicionar à estante'}
           </button>
         </div>
       </form>

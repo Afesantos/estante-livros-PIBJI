@@ -80,7 +80,7 @@ export const BookCover: React.FC<BookCoverProps> = ({ book, size = 'md', classNa
           </div>
 
           <div className="text-[11px] text-[#F5EBD6]/85 font-medium leading-snug line-clamp-2 border-t border-[#F5EBD6]/20 pt-2">
-            {book.author}
+            {book.author?.trim() ? book.author : 'Autor não informado'}
           </div>
         </div>
       )}

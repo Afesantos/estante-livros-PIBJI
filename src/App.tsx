@@ -247,6 +247,16 @@ export function App() {
     setBookFormOpen(true);
   };
 
+  const handleUpdateBook = (bookId: string, patch: Partial<Book>, toastMessage?: string) => {
+    setData((prev) => ({
+      ...prev,
+      books: prev.books.map((b) => (b.id === bookId ? { ...b, ...patch } : b)),
+    }));
+    if (toastMessage) {
+      showToast(toastMessage);
+    }
+  };
+
   const handleDeleteBook = (book: Book) => {
     setData((prev) => ({
       ...prev,
@@ -792,6 +802,7 @@ export function App() {
           setPrefillIsbn(undefined);
           setBookFormOpen(true);
         }}
+        onUpdateBook={handleUpdateBook}
         onDelete={handleDeleteBook}
         onChangeReadStatus={handleChangeReadStatus}
         onLocateOnShelf={handleLocateBook}

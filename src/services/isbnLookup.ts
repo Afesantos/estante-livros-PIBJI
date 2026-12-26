@@ -15,53 +15,6 @@ export interface IsbnLookupResult {
   source: string;
 }
 
-const DEFAULT_TIMEOUT_MS = 6000;
-
-async function fetchWithTimeout(url: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<Response> {
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { signal: controller.signal });
-  } finally {
-    window.clearTimeout(timer);
-  }
-}
-
-function normalizeText(value: string): string {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
-}
-
-function stripHtmlTags(value: string): string {
-  return value
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
-    .trim();
-}
-
-function toHttps(url: unknown): string | undefined {
-  if (typeof url !== 'string') return undefined;
-  const trimmed = url.trim();
-  if (!trimmed) return undefined;
-  return trimmed.replace(/^http:\/\//i, 'https://');
-}
-
-function appendSource(current: string, extra: string): string {
-  if (!extra) return current;
-  if (!current) return extra;
-  const parts = current.split(' + ').map((p) => p.trim());
-  if (parts.includes(extra)) return current;
-  return `${current} + ${extra}`;
-}
-
 /**
  * Normaliza o campo de autor vindo de diferentes APIs (string, array de strings, array de objetos).
  */
@@ -102,30 +55,27 @@ function isbn13ToIsbn10(isbn13: string): string | null {
 }
 
 /**
- * Verifica se o título retornado na busca por texto corresponde ao título buscado.
+ * Resolve nomes de autores da Open Library a partir de chaves /authors/OL...A
  */
-function titlesMatch(expected: string, candidate: string): boolean {
-  const a = normalizeText(expected);
-  const b = normalizeText(candidate);
-  if (!a || !b) return false;
-  if (a === b) return true;
-  // Permite subtítulo após ":" ou "-" (ex.: "O Alquimista" vs "O Alquimista: Edição Comemorativa")
-  const bMain = normalizeText(candidate.split(/[:–—-]/)[0] || '');
-  if (bMain && bMain === a) return true;
-  if (b.startsWith(`${a} `) && a.length >= 4) return true;
-  return false;
-}
-
-/**
- * Verifica se o autor retornado tem ao menos o sobrenome / palavra principal em comum com a dica.
- */
-function authorsOverlap(hint: string, candidate: string): boolean {
-  const hintTokens = normalizeText(hint)
-    .split(' ')
-    .filter((t) => t.length >= 3);
-  const candNorm = normalizeText(candidate);
-  if (hintTokens.length === 0 || !candNorm) return false;
-  return hintTokens.some((token) => candNorm.includes(token));
+async function resolveOpenLibraryAuthors(
+  authors: Array<{ key?: string; name?: string; author?: { key?: string } }>
+): Promise<string> {
+  const names = await Promise.all(
+    authors.map(async (a) => {
+      if (a.name) return a.name.trim();
+      const key = a.key || a.author?.key;
+      if (!key) return '';
+      try {
+        const aRes = await fetch(`https://openlibrary.org${key}.json`);
+        if (!aRes.ok) return '';
+        const aData = await aRes.json();
+        return aData.name ? String(aData.name).trim() : '';
+      } catch {
+        return '';
+      }
+    })
+  );
+  return names.filter(Boolean).join(', ');
 }
 
 /**
@@ -133,7 +83,7 @@ function authorsOverlap(hint: string, candidate: string): boolean {
  */
 async function lookupBrasilApi(isbn: string): Promise<IsbnLookupResult | null> {
   try {
-    const res = await fetchWithTimeout(`https://brasilapi.com.br/api/isbn/v1/${isbn}`);
+    const res = await fetch(`https://brasilapi.com.br/api/isbn/v1/${isbn}`);
     if (!res.ok) return null;
     const data = await res.json();
     if (!data || !data.title) return null;
@@ -151,8 +101,8 @@ async function lookupBrasilApi(isbn: string): Promise<IsbnLookupResult | null> {
           ? String(data.subjects[0]).trim()
           : 'Geral',
       language: 'Português',
-      coverUrl: toHttps(data.cover_url),
-      synopsis: data.synopsis ? stripHtmlTags(String(data.synopsis)) : undefined,
+      coverUrl: data.cover_url ? String(data.cover_url) : undefined,
+      synopsis: data.synopsis ? String(data.synopsis).trim() : undefined,
       source: 'BrasilAPI / CBL',
     };
   } catch {
@@ -165,20 +115,29 @@ async function lookupBrasilApi(isbn: string): Promise<IsbnLookupResult | null> {
  */
 async function lookupGoogleBooks(isbn: string): Promise<IsbnLookupResult | null> {
   try {
-    const res = await fetchWithTimeout(
+    const res = await fetch(
       `https://www.googleapis.com/books/v1/volumes?q=isbn:${encodeURIComponent(isbn)}`
     );
     if (!res.ok) return null;
     const data = await res.json();
-    const item = data?.items?.[0]?.volumeInfo;
+    const items = Array.isArray(data?.items) ? data.items : [];
+    if (items.length === 0) return null;
+
+    const cleanedTarget = cleanIsbn(isbn);
+    const exactItem = items.find(
+      (entry: { volumeInfo?: { industryIdentifiers?: { identifier?: string }[] } }) => {
+        const ids = entry?.volumeInfo?.industryIdentifiers || [];
+        return ids.some((idObj) => cleanIsbn(String(idObj.identifier || '')) === cleanedTarget);
+      }
+    );
+    const item = (exactItem || items[0])?.volumeInfo;
     if (!item || !item.title) return null;
 
     const yearMatch = String(item.publishedDate || '').match(/\d{4}/);
     const thumb = item.imageLinks?.thumbnail || item.imageLinks?.smallThumbnail;
-    const coverUrl = toHttps(thumb)?.replace(/&edge=curl/gi, '');
 
     return {
-      isbn,
+      isbn: cleanedTarget,
       title: String(item.title).trim(),
       subtitle: item.subtitle ? String(item.subtitle).trim() : undefined,
       author: extractAuthors(item.authors),
@@ -190,8 +149,8 @@ async function lookupGoogleBooks(isbn: string): Promise<IsbnLookupResult | null>
           ? String(item.categories[0]).trim()
           : 'Geral',
       language: item.language === 'pt' ? 'Português' : item.language || 'Português',
-      coverUrl,
-      synopsis: item.description ? stripHtmlTags(String(item.description)) : undefined,
+      coverUrl: thumb ? String(thumb).replace(/^http:/, 'https:') : undefined,
+      synopsis: item.description ? String(item.description).trim() : undefined,
       source: 'Google Books',
     };
   } catch {
@@ -200,14 +159,13 @@ async function lookupGoogleBooks(isbn: string): Promise<IsbnLookupResult | null>
 }
 
 /**
- * 3) Open Library API (com fallback para resolver /authors/OL...A.json quando só vem a key)
+ * 3) Open Library API (com fallback para resolver /isbn/{isbn}.json e /works/{id}.json)
  */
 async function lookupOpenLibrary(isbn: string): Promise<IsbnLookupResult | null> {
   try {
     const key = `ISBN:${isbn}`;
-    const res = await fetchWithTimeout(
-      `https://openlibrary.org/api/books?bibkeys=${encodeURIComponent(key)}&format=json&jscmd=data`,
-      5000
+    const res = await fetch(
+      `https://openlibrary.org/api/books?bibkeys=${encodeURIComponent(key)}&format=json&jscmd=data`
     );
     if (!res.ok) return null;
     const data = await res.json();
@@ -216,31 +174,26 @@ async function lookupOpenLibrary(isbn: string): Promise<IsbnLookupResult | null>
 
     let author = extractAuthors(info.authors);
 
-    // Fallback: se o endpoint data não trouxe o nome, tenta /isbn/{isbn}.json
     if (!author) {
       try {
-        const isbnRes = await fetchWithTimeout(
-          `https://openlibrary.org/isbn/${encodeURIComponent(isbn)}.json`,
-          4000
-        );
+        const isbnRes = await fetch(`https://openlibrary.org/isbn/${encodeURIComponent(isbn)}.json`);
         if (isbnRes.ok) {
           const isbnData = await isbnRes.json();
           if (Array.isArray(isbnData.authors) && isbnData.authors.length > 0) {
-            const names = await Promise.all(
-              isbnData.authors.map(async (a: { key?: string; name?: string }) => {
-                if (a.name) return a.name.trim();
-                if (!a.key) return '';
-                try {
-                  const aRes = await fetchWithTimeout(`https://openlibrary.org${a.key}.json`, 4000);
-                  if (!aRes.ok) return '';
-                  const aData = await aRes.json();
-                  return aData.name ? String(aData.name).trim() : '';
-                } catch {
-                  return '';
+            author = await resolveOpenLibraryAuthors(isbnData.authors);
+          }
+          // Fallback extra: algumas edições só trazem os autores no registro da obra (/works/...)
+          if (!author && Array.isArray(isbnData.works) && isbnData.works.length > 0) {
+            const workKey = isbnData.works[0]?.key;
+            if (workKey) {
+              const wRes = await fetch(`https://openlibrary.org${workKey}.json`);
+              if (wRes.ok) {
+                const wData = await wRes.json();
+                if (Array.isArray(wData.authors) && wData.authors.length > 0) {
+                  author = await resolveOpenLibraryAuthors(wData.authors);
                 }
-              })
-            );
-            author = names.filter(Boolean).join(', ');
+              }
+            }
           }
         }
       } catch {
@@ -266,7 +219,7 @@ async function lookupOpenLibrary(isbn: string): Promise<IsbnLookupResult | null>
           ? String(info.subjects[0].name).trim()
           : 'Geral',
       language: 'Português',
-      coverUrl: toHttps(info.cover?.large || info.cover?.medium || info.cover?.small),
+      coverUrl: info.cover?.medium || info.cover?.small || undefined,
       synopsis: undefined,
       source: 'Open Library',
     };
@@ -275,116 +228,122 @@ async function lookupOpenLibrary(isbn: string): Promise<IsbnLookupResult | null>
   }
 }
 
-interface ItunesBookItem {
-  trackName?: string;
-  artistName?: string;
-  artworkUrl100?: string;
-  artworkUrl60?: string;
-  description?: string;
-  releaseDate?: string;
-  genres?: string[];
-}
-
 /**
- * 4) Apple Books / iTunes Search API (CORS aberto, HTTPS, capas em alta resolução 600x600)
- * Usada para complementar autor, capa e sinopse quando as APIs por ISBN retornam dados parciais.
+ * 4) Fallback por registro de busca livre no Google Books (sem prefixo "isbn:")
  */
-async function lookupAppleBooksByTitle(
-  title: string,
-  authorHint?: string
-): Promise<Partial<IsbnLookupResult> | null> {
-  const query = [title, authorHint].filter(Boolean).join(' ').trim();
-  if (!query) return null;
-
+async function lookupGoogleBooksFreeSearch(isbn: string): Promise<IsbnLookupResult | null> {
   try {
-    const url = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=ebook&country=BR&limit=5`;
-    const res = await fetchWithTimeout(url, 6000);
+    const res = await fetch(
+      `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(isbn)}&maxResults=5`
+    );
     if (!res.ok) return null;
     const data = await res.json();
-    const results: ItunesBookItem[] = Array.isArray(data?.results) ? data.results : [];
-    if (results.length === 0) return null;
+    const items = Array.isArray(data?.items) ? data.items : [];
+    if (items.length === 0) return null;
 
-    // Prioriza correspondência exata de título e autor para evitar pegar livro errado
-    let matched: ItunesBookItem | undefined;
-    if (authorHint) {
-      matched = results.find(
-        (item) =>
-          item.trackName &&
-          item.artistName &&
-          titlesMatch(title, item.trackName) &&
-          authorsOverlap(authorHint, item.artistName)
-      );
-    }
-    if (!matched && !authorHint) {
-      matched = results.find((item) => item.trackName && titlesMatch(title, item.trackName));
-    }
-    if (!matched) return null;
+    const cleanedTarget = cleanIsbn(isbn);
+    const exactItem = items.find(
+      (entry: { volumeInfo?: { industryIdentifiers?: { identifier?: string }[] } }) => {
+        const ids = entry?.volumeInfo?.industryIdentifiers || [];
+        return ids.some((idObj) => cleanIsbn(String(idObj.identifier || '')) === cleanedTarget);
+      }
+    );
+    const item = (exactItem || items[0])?.volumeInfo;
+    if (!item || !item.title) return null;
 
-    const rawArt = matched.artworkUrl100 || matched.artworkUrl60;
-    const coverUrl = toHttps(rawArt)?.replace(/\/\d+x\d+bb(\.\w+)$/i, '/600x600bb$1');
-    const yearMatch = String(matched.releaseDate || '').match(/\d{4}/);
-    const genre =
-      Array.isArray(matched.genres) && matched.genres.length > 0
-        ? matched.genres.find((g) => g.toLowerCase() !== 'books' && g.toLowerCase() !== 'livros') ||
-          matched.genres[0]
-        : undefined;
+    const yearMatch = String(item.publishedDate || '').match(/\d{4}/);
+    const thumb = item.imageLinks?.thumbnail || item.imageLinks?.smallThumbnail;
 
     return {
-      author: matched.artistName ? matched.artistName.trim() : undefined,
-      coverUrl,
-      synopsis: matched.description ? stripHtmlTags(matched.description) : undefined,
+      isbn: cleanedTarget,
+      title: String(item.title).trim(),
+      subtitle: item.subtitle ? String(item.subtitle).trim() : undefined,
+      author: extractAuthors(item.authors),
+      publisher: item.publisher ? String(item.publisher).trim() : undefined,
       year: yearMatch ? Number(yearMatch[0]) : undefined,
-      genre: genre ? String(genre).trim() : undefined,
-      source: 'Apple Books',
+      pages: item.pageCount ? Number(item.pageCount) : undefined,
+      genre:
+        Array.isArray(item.categories) && item.categories.length > 0
+          ? String(item.categories[0]).trim()
+          : 'Geral',
+      language: item.language === 'pt' ? 'Português' : item.language || 'Português',
+      coverUrl: thumb ? String(thumb).replace(/^http:/, 'https:') : undefined,
+      synopsis: item.description ? String(item.description).trim() : undefined,
+      source: 'Google Books (busca livre)',
     };
   } catch {
     return null;
   }
 }
 
-function mergeIntoResult(target: IsbnLookupResult, extra: Partial<IsbnLookupResult>): void {
-  let usedExtra = false;
+/**
+ * 5) Fallback por registro de busca livre na Open Library (/search.json?q=...)
+ */
+async function lookupOpenLibrarySearch(isbn: string): Promise<IsbnLookupResult | null> {
+  try {
+    const res = await fetch(
+      `https://openlibrary.org/search.json?q=${encodeURIComponent(isbn)}&limit=5`
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    const docs = Array.isArray(data?.docs) ? data.docs : [];
+    if (docs.length === 0) return null;
 
-  if (!target.author && extra.author) {
-    target.author = extra.author;
-    usedExtra = true;
-  }
-  if (!target.publisher && extra.publisher) {
-    target.publisher = extra.publisher;
-    usedExtra = true;
-  }
-  if (!target.year && extra.year) {
-    target.year = extra.year;
-    usedExtra = true;
-  }
-  if (!target.pages && extra.pages) {
-    target.pages = extra.pages;
-    usedExtra = true;
-  }
-  if (!target.coverUrl && extra.coverUrl) {
-    target.coverUrl = extra.coverUrl;
-    usedExtra = true;
-  }
-  if (!target.synopsis && extra.synopsis) {
-    target.synopsis = extra.synopsis;
-    usedExtra = true;
-  }
-  if ((!target.genre || target.genre === 'Geral') && extra.genre && extra.genre !== 'Geral') {
-    target.genre = extra.genre;
-    usedExtra = true;
-  }
+    const doc = docs[0];
+    if (!doc || !doc.title) return null;
 
-  if (usedExtra && extra.source) {
-    target.source = appendSource(target.source, extra.source);
+    const coverUrl = doc.cover_i
+      ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`
+      : undefined;
+
+    return {
+      isbn: cleanIsbn(isbn),
+      title: String(doc.title).trim(),
+      subtitle: doc.subtitle ? String(doc.subtitle).trim() : undefined,
+      author: extractAuthors(doc.author_name),
+      publisher:
+        Array.isArray(doc.publisher) && doc.publisher.length > 0
+          ? String(doc.publisher[0]).trim()
+          : undefined,
+      year: doc.first_publish_year ? Number(doc.first_publish_year) : undefined,
+      pages: doc.number_of_pages_median ? Number(doc.number_of_pages_median) : undefined,
+      genre:
+        Array.isArray(doc.subject) && doc.subject.length > 0
+          ? String(doc.subject[0]).trim()
+          : 'Geral',
+      language: 'Português',
+      coverUrl,
+      synopsis: undefined,
+      source: 'Open Library (registro de busca)',
+    };
+  } catch {
+    return null;
   }
 }
 
 /**
- * Busca em cascata com preenchimento complementar de autor, capa e sinopse:
- * 1. Consulta BrasilAPI e Google Books pelo ISBN (e ISBN-10 equivalente se não encontrar).
- * 2. Se já houver título, mas faltar autor, capa ou sinopse, consulta Apple Books (rápido, CORS aberto, capas 600x600).
- * 3. Se ainda faltar título, autor ou capa, consulta Open Library como fallback (timeout curto).
+ * 6) Busca complementar por título quando todas as consultas por ISBN retornam sem autor.
  */
+async function lookupAuthorByTitle(title: string): Promise<string> {
+  const cleanTitle = title.trim();
+  if (!cleanTitle) return '';
+  try {
+    const res = await fetch(
+      `https://www.googleapis.com/books/v1/volumes?q=intitle:${encodeURIComponent(cleanTitle)}&maxResults=3`
+    );
+    if (!res.ok) return '';
+    const data = await res.json();
+    const items = Array.isArray(data?.items) ? data.items : [];
+    for (const entry of items) {
+      const a = extractAuthors(entry?.volumeInfo?.authors);
+      if (a) return a;
+    }
+  } catch {
+    // Ignora falha
+  }
+  return '';
+}
+
 export async function lookupBookByIsbn(rawIsbn: string): Promise<IsbnLookupResult | null> {
   const cleaned = cleanIsbn(rawIsbn);
   if (!cleaned) return null;
@@ -396,46 +355,138 @@ export async function lookupBookByIsbn(rawIsbn: string): Promise<IsbnLookupResul
   }
 
   let bestResult: IsbnLookupResult | null = null;
+  const sources: ((isbn: string) => Promise<IsbnLookupResult | null>)[] = [
+    lookupBrasilApi,
+    lookupGoogleBooks,
+    lookupOpenLibrary,
+    lookupGoogleBooksFreeSearch,
+    lookupOpenLibrarySearch,
+  ];
 
-  const runIsbnSource = async (
-    current: IsbnLookupResult | null,
-    fn: (isbn: string) => Promise<IsbnLookupResult | null>
-  ): Promise<IsbnLookupResult | null> => {
-    let next = current;
+  for (const fn of sources) {
     for (const candidate of candidates) {
       const res = await fn(candidate);
       if (!res) continue;
 
-      if (!next) {
-        next = { ...res, isbn: cleaned };
+      if (!bestResult) {
+        bestResult = { ...res, isbn: cleaned };
       } else {
-        mergeIntoResult(next, res);
+        if (!bestResult.author && res.author) bestResult.author = res.author;
+        if (!bestResult.publisher && res.publisher) bestResult.publisher = res.publisher;
+        if (!bestResult.year && res.year) bestResult.year = res.year;
+        if (!bestResult.pages && res.pages) bestResult.pages = res.pages;
+        if (!bestResult.coverUrl && res.coverUrl) bestResult.coverUrl = res.coverUrl;
+        if (!bestResult.synopsis && res.synopsis) bestResult.synopsis = res.synopsis;
+        if ((!bestResult.genre || bestResult.genre === 'Geral') && res.genre && res.genre !== 'Geral') {
+          bestResult.genre = res.genre;
+        }
       }
 
-      // Evita consultar ISBN-10 na mesma fonte quando o ISBN-13 já trouxe resultado
-      break;
-    }
-    return next;
-  };
-
-  // 1) Fontes rápidas por ISBN (BrasilAPI e Google Books)
-  bestResult = await runIsbnSource(bestResult, lookupBrasilApi);
-  if (!bestResult || !bestResult.author || !bestResult.coverUrl) {
-    bestResult = await runIsbnSource(bestResult, lookupGoogleBooks);
-  }
-
-  // 2) Se já temos título mas falta autor, capa ou sinopse, complementa via Apple Books (muito rápido)
-  if (bestResult && bestResult.title && (!bestResult.author || !bestResult.coverUrl || !bestResult.synopsis)) {
-    const appleExtra = await lookupAppleBooksByTitle(bestResult.title, bestResult.author || undefined);
-    if (appleExtra) {
-      mergeIntoResult(bestResult, appleExtra);
+      if (bestResult.title && bestResult.author) {
+        return bestResult;
+      }
     }
   }
 
-  // 3) Se ainda falta título, autor ou capa, tenta Open Library como fallback
-  if (!bestResult || !bestResult.author || !bestResult.coverUrl) {
-    bestResult = await runIsbnSource(bestResult, lookupOpenLibrary);
+  // Último fallback: se achou o título mas nenhuma base trouxe o autor, tenta por título
+  if (bestResult && bestResult.title && !bestResult.author) {
+    const inferredAuthor = await lookupAuthorByTitle(bestResult.title);
+    if (inferredAuthor) {
+      bestResult.author = inferredAuthor;
+    }
   }
 
   return bestResult;
+}
+
+/**
+ * Busca livros por título, autor ou termo livre (usada no modal de "Dados errados" do BookDetailDrawer).
+ */
+export async function searchBooksByQuery(query: string): Promise<IsbnLookupResult[]> {
+  const q = query.trim();
+  if (!q) return [];
+
+  const results: IsbnLookupResult[] = [];
+
+  try {
+    const res = await fetch(
+      `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&maxResults=8`
+    );
+    if (res.ok) {
+      const data = await res.json();
+      const items = Array.isArray(data?.items) ? data.items : [];
+      for (const entry of items) {
+        const info = entry?.volumeInfo;
+        if (!info || !info.title) continue;
+
+        const ids = Array.isArray(info.industryIdentifiers) ? info.industryIdentifiers : [];
+        const isbn13 = ids.find((i: { type?: string; identifier?: string }) => i.type === 'ISBN_13')?.identifier;
+        const isbn10 = ids.find((i: { type?: string; identifier?: string }) => i.type === 'ISBN_10')?.identifier;
+        const yearMatch = String(info.publishedDate || '').match(/\d{4}/);
+        const thumb = info.imageLinks?.thumbnail || info.imageLinks?.smallThumbnail;
+
+        results.push({
+          isbn: isbn13 || isbn10 ? cleanIsbn(String(isbn13 || isbn10)) : '',
+          title: String(info.title).trim(),
+          subtitle: info.subtitle ? String(info.subtitle).trim() : undefined,
+          author: extractAuthors(info.authors),
+          publisher: info.publisher ? String(info.publisher).trim() : undefined,
+          year: yearMatch ? Number(yearMatch[0]) : undefined,
+          pages: info.pageCount ? Number(info.pageCount) : undefined,
+          genre:
+            Array.isArray(info.categories) && info.categories.length > 0
+              ? String(info.categories[0]).trim()
+              : 'Geral',
+          language: info.language === 'pt' ? 'Português' : info.language || 'Português',
+          coverUrl: thumb ? String(thumb).replace(/^http:/, 'https:') : undefined,
+          synopsis: info.description ? String(info.description).trim() : undefined,
+          source: 'Google Books',
+        });
+      }
+    }
+  } catch {
+    // Ignora falha do Google Books e tenta Open Library
+  }
+
+  try {
+    const res = await fetch(
+      `https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&limit=5`
+    );
+    if (res.ok) {
+      const data = await res.json();
+      const docs = Array.isArray(data?.docs) ? data.docs : [];
+      for (const doc of docs) {
+        if (!doc || !doc.title) continue;
+        const rawIsbn = Array.isArray(doc.isbn) && doc.isbn.length > 0 ? String(doc.isbn[0]) : '';
+        const coverUrl = doc.cover_i
+          ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`
+          : undefined;
+
+        results.push({
+          isbn: rawIsbn ? cleanIsbn(rawIsbn) : '',
+          title: String(doc.title).trim(),
+          subtitle: doc.subtitle ? String(doc.subtitle).trim() : undefined,
+          author: extractAuthors(doc.author_name),
+          publisher:
+            Array.isArray(doc.publisher) && doc.publisher.length > 0
+              ? String(doc.publisher[0]).trim()
+              : undefined,
+          year: doc.first_publish_year ? Number(doc.first_publish_year) : undefined,
+          pages: doc.number_of_pages_median ? Number(doc.number_of_pages_median) : undefined,
+          genre:
+            Array.isArray(doc.subject) && doc.subject.length > 0
+              ? String(doc.subject[0]).trim()
+              : 'Geral',
+          language: 'Português',
+          coverUrl,
+          synopsis: undefined,
+          source: 'Open Library',
+        });
+      }
+    }
+  } catch {
+    // Ignora falha da Open Library
+  }
+
+  return results;
 }

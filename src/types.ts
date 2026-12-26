@@ -28,6 +28,12 @@ export interface Bookshelf {
   description?: string;
 }
 
+export interface BookDataIssue {
+  fields: string[];
+  note?: string;
+  reportedAt: string; // ISO date
+}
+
 export interface Book {
   id: string;
   title: string;
@@ -45,6 +51,7 @@ export interface Book {
   rating?: number; // 1 to 5
   synopsis?: string;
   notes?: string;
+  dataIssue?: BookDataIssue;
   shelfId: string;
   shelfLevel: number; // 1-indexed from top (Prateleira 1 = topo)
   position: number; // 1-indexed from left
