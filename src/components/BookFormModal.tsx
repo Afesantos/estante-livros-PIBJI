@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   X,
-  Search,
   Loader2,
   ScanBarcode,
   AlertTriangle,
@@ -22,6 +21,9 @@ import {
 import { lookupBookByIsbn, IsbnLookupResult } from '../services/isbnLookup';
 import { BarcodeDisplay } from './BarcodeDisplay';
 import { isValidIsbn13 } from '../hooks/useUsbScanner';
+import { ImageCropModal } from './ImageCropModal';
+import { CameraCaptureModal } from './CameraCaptureModal';
+import { CoverIsbnScannerButton } from './CoverIsbnScannerButton';
 
 const LAST_SHELF_STORAGE_KEY = 'ex_libris_last_shelf_id';
 
@@ -124,6 +126,8 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
   const isbnInputRef = useRef<HTMLInputElement | null>(null);
   const submitButtonRef = useRef<HTMLButtonElement | null>(null);
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [pendingCoverCropSrc, setPendingCoverCropSrc] = useState<string | null>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [showScanImage, setShowScanImage] = useState(false);
   const [fetching, setFetching] = useState(false);
   const [fetchMsg, setFetchMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -142,6 +146,8 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
     setNewShelfName('');
     setNewShelfCode('');
     setNewShelfLevels(4);
+    setPendingCoverCropSrc(null);
+    setCameraOpen(false);
     setShowScanImage(Boolean(prefillLookup));
 
     if (editingBook) {
@@ -231,6 +237,27 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
       b.position === position
   );
 
+  const applyLookupData = (data: IsbnLookupResult, sourceLabel?: string) => {
+    setTitle(data.title);
+    if (data.subtitle) setSubtitle(data.subtitle);
+    if (data.author) setAuthor(data.author);
+    if (data.publisher) setPublisher(data.publisher);
+    if (data.year) setYear(String(data.year));
+    if (data.pages) setPages(String(data.pages));
+    if (data.genre) setGenre(data.genre);
+    if (data.language) setLanguage(data.language);
+    if (data.coverUrl) setCoverUrl(data.coverUrl);
+    if (data.synopsis) setSynopsis(data.synopsis);
+    if (data.isbn) setIsbn(data.isbn);
+    setSpineColor(pickSpineColor(data.title));
+    setShowScanImage(true);
+    setFetchMsg({ type: 'ok', text: `Dados obtidos via ${sourceLabel || data.source}.` });
+    isbnInputRef.current?.blur();
+    window.setTimeout(() => {
+      submitButtonRef.current?.focus();
+    }, 60);
+  };
+
   const handleShelfChange = (newShelfId: string) => {
     setShelfId(newShelfId);
     saveRememberedShelfId(newShelfId);
@@ -266,16 +293,16 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
 
   const handleCoverFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     if (!file.type.startsWith('image/')) return;
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
-        setCoverUrl(reader.result);
+        setPendingCoverCropSrc(reader.result);
       }
     };
     reader.readAsDataURL(file);
-    e.target.value = '';
   };
 
   const handleLevelChange = (newLevel: number) => {
@@ -298,24 +325,11 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
       if (!data) {
         setFetchMsg({
           type: 'err',
-          text: 'Não encontrado no Google Books / Open Library. Preencha manualmente.',
+          text: 'Não encontrado no Google Books / Open Library. Preencha manualmente ou busque pela capa.',
         });
         return;
       }
-      setTitle(data.title);
-      if (data.subtitle) setSubtitle(data.subtitle);
-      if (data.author) setAuthor(data.author);
-      if (data.publisher) setPublisher(data.publisher);
-      if (data.year) setYear(String(data.year));
-      if (data.pages) setPages(String(data.pages));
-      if (data.genre) setGenre(data.genre);
-      if (data.language) setLanguage(data.language);
-      if (data.coverUrl) setCoverUrl(data.coverUrl);
-      if (data.synopsis) setSynopsis(data.synopsis);
-      setIsbn(data.isbn);
-      setSpineColor(pickSpineColor(data.title));
-      setShowScanImage(true);
-      setFetchMsg({ type: 'ok', text: `Dados obtidos via ${data.source}.` });
+      applyLookupData(data);
     } catch (err) {
       setFetchMsg({
         type: 'err',
@@ -382,7 +396,7 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
               {editingBook ? 'Editar livro' : 'Registrar novo livro'}
             </h2>
             <p className="text-xs text-[#767E78]">
-              Busque automaticamente pelo ISBN ou preencha os dados da sua estante
+              Busque automaticamente pelo ISBN, pela foto da capa ou preencha os dados da sua estante
             </p>
           </div>
           <button
@@ -398,11 +412,11 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
         <div className="p-6 overflow-y-auto space-y-5">
           {/* ISBN Lookup strip */}
           <div className="p-4 rounded-xl bg-[#F6F2EA] border border-[#E2D9C9] space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-xs font-semibold uppercase tracking-wider text-[#4B534E]">
                 Código de Barras / ISBN
               </label>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -414,6 +428,12 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
                   <ScanBarcode className="w-3.5 h-3.5" />
                   Usar câmera
                 </button>
+                <span className="text-[#D2C7B5]">•</span>
+                <CoverIsbnScannerButton
+                  label="Foto da capa (ISBN)"
+                  onSelectResult={(result) => applyLookupData(result, 'leitura da capa')}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[#24473A] hover:underline cursor-pointer"
+                />
                 <span className="text-[#D2C7B5]">•</span>
                 <button
                   type="button"
@@ -838,7 +858,7 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
             <div className="flex items-start gap-4">
               <button
                 type="button"
-                onClick={() => coverFileInputRef.current?.click()}
+                onClick={() => setCameraOpen(true)}
                 title="Clique ou toque para abrir a câmera e capturar a nova capa"
                 className="group relative w-20 h-28 rounded-lg border border-[#D8CEBC] bg-[#F6F2EA] overflow-hidden shrink-0 flex items-center justify-center cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#24473A]/40"
               >
@@ -867,20 +887,32 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
                 onChange={handleCoverFileChange}
                 className="hidden"
               />
-              <div className="flex-1 min-w-0">
-                <label className="block text-xs font-medium text-[#4B534E] mb-1">
-                  Capa do livro (clique na imagem ao lado ou informe a URL)
-                </label>
-                <input
-                  type="url"
-                  value={coverUrl}
-                  onChange={(e) => setCoverUrl(e.target.value)}
-                  placeholder="https://..."
-                  className="w-full px-3 py-2 rounded-lg border border-[#D8CEBC] bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#24473A]/30"
-                />
-                <p className="text-[11px] text-[#767E78] mt-1">
-                  Toque ou clique na miniatura para abrir a câmera e capturar a nova capa (ou cole uma URL acima).
-                </p>
+              <div className="flex-1 min-w-0 space-y-2">
+                <div>
+                  <label className="block text-xs font-medium text-[#4B534E] mb-1">
+                    Capa do livro (tire uma foto ou informe a URL)
+                  </label>
+                  <input
+                    type="url"
+                    value={coverUrl}
+                    onChange={(e) => setCoverUrl(e.target.value)}
+                    placeholder="https://..."
+                    className="w-full px-3 py-2 rounded-lg border border-[#D8CEBC] bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#24473A]/30"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCameraOpen(true)}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] text-[#1D221F] text-xs font-medium whitespace-nowrap transition-colors cursor-pointer"
+                  >
+                    <Camera className="w-3.5 h-3.5 text-[#B85C38] shrink-0" />
+                    <span>Tirar foto da capa</span>
+                  </button>
+                  <span className="text-[11px] text-[#767E78]">
+                    Com ajuste de corte após a foto.
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -930,6 +962,28 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
           </button>
         </div>
       </form>
+
+      <CameraCaptureModal
+        open={cameraOpen}
+        onClose={() => setCameraOpen(false)}
+        onCapture={(dataUrl) => {
+          setCameraOpen(false);
+          setPendingCoverCropSrc(dataUrl);
+        }}
+      />
+
+      <ImageCropModal
+        open={Boolean(pendingCoverCropSrc)}
+        imageSrc={pendingCoverCropSrc}
+        title="Ajustar recorte da capa"
+        subtitle="Arraste as bordas laterais, de cima ou de baixo."
+        confirmLabel="Usar esta capa"
+        onCancel={() => setPendingCoverCropSrc(null)}
+        onConfirm={(croppedDataUrl) => {
+          setCoverUrl(croppedDataUrl);
+          setPendingCoverCropSrc(null);
+        }}
+      />
     </div>
   );
 };
