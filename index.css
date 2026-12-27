@@ -1,0 +1,167 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-paper: #F6F2EA;
+  --color-surface: #FFFDF9;
+  --color-surface-muted: #EFE9DE;
+  --color-ink: #1D221F;
+  --color-ink-soft: #4B534E;
+  --color-ink-muted: #767E78;
+  --color-border-warm: #E2D9C9;
+  --color-terracotta: #B85C38;
+  --color-terracotta-dark: #97482A;
+  --color-forest: #24473A;
+  --color-forest-soft: #E3ECE7;
+  --color-ochre: #B9832F;
+  --color-ochre-soft: #F7EFE0;
+  --color-danger: #B4372F;
+  --color-danger-soft: #FBE9E7;
+}
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html,
+  body,
+  #root {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+/* Subtle warm literary texture */
+.paper-texture {
+  background-color: #F6F2EA;
+  background-image:
+    radial-gradient(rgba(29, 34, 31, 0.028) 1px, transparent 0),
+    radial-gradient(rgba(184, 92, 56, 0.02) 1px, transparent 0);
+  background-size: 28px 28px;
+  background-position: 0 0, 14px 14px;
+}
+
+/* Physical bookshelf styling */
+.shelf-plank {
+  background: linear-gradient(180deg, #9C714A 0%, #7E5634 45%, #5F3E23 100%);
+  box-shadow:
+    0 10px 18px -6px rgba(38, 24, 12, 0.35),
+    inset 0 2px 0 rgba(255, 232, 204, 0.22),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.25);
+}
+
+.shelf-back {
+  background: linear-gradient(180deg, #EDE5D7 0%, #E3D8C5 100%);
+  box-shadow: inset 0 12px 24px -10px rgba(45, 30, 15, 0.16);
+}
+
+.book-spine-shadow {
+  box-shadow:
+    inset 3px 0 6px rgba(255, 255, 255, 0.16),
+    inset -4px 0 8px rgba(0, 0, 0, 0.22),
+    2px 0 5px rgba(0, 0, 0, 0.18);
+}
+
+.book-spine-highlight {
+  animation: spinePulse 1.8s ease-in-out infinite;
+  box-shadow:
+    0 0 0 3px #B85C38,
+    0 0 22px rgba(184, 92, 56, 0.55),
+    inset 3px 0 6px rgba(255, 255, 255, 0.25);
+  z-index: 20;
+}
+
+@keyframes spinePulse {
+  0%, 100% {
+    transform: translateY(-10px) scale(1.04);
+  }
+  50% {
+    transform: translateY(-16px) scale(1.06);
+  }
+}
+
+.book-cover-shadow {
+  box-shadow:
+    0 2px 4px rgba(29, 34, 31, 0.08),
+    0 8px 18px -6px rgba(29, 34, 31, 0.22),
+    inset 3px 0 0 rgba(255, 255, 255, 0.18);
+}
+
+/* Custom sleek scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #D2C7B5;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #B9AC96;
+}
+
+/* Print styles for Label Generator */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 8mm;
+  }
+
+  body {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-container {
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #FFFFFF !important;
+    width: 100% !important;
+    max-width: none !important;
+  }
+
+  .label-card-print {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+    min-height: auto !important;
+  }
+}
