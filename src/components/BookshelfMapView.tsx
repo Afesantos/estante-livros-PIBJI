@@ -511,7 +511,7 @@ export const BookshelfMapView: React.FC<BookshelfMapViewProps> = ({
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1">
+            <div className="p-4 sm:p-6 space-y-4 overflow-y-auto overflow-x-hidden flex-1">
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-[#4B534E] mb-1">Código</label>
@@ -579,13 +579,13 @@ export const BookshelfMapView: React.FC<BookshelfMapViewProps> = ({
                 <label className="block text-xs font-medium text-[#4B534E] mb-1.5">
                   Cor identificadora (usada nas etiquetas)
                 </label>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   {SHELF_ACCENTS.map((hex) => (
                     <button
                       key={hex}
                       type="button"
                       onClick={() => setSColor(hex)}
-                      className={`w-7 h-7 rounded-md cursor-pointer ${
+                      className={`w-7 h-7 rounded-md cursor-pointer shrink-0 ${
                         sColor === hex ? 'ring-2 ring-offset-2 ring-[#1D221F]' : ''
                       }`}
                       style={{ backgroundColor: hex }}
@@ -599,13 +599,13 @@ export const BookshelfMapView: React.FC<BookshelfMapViewProps> = ({
                   Rótulo de cada prateleira (opcional)
                 </label>
                 {Array.from({ length: sLevels }, (_, i) => i + 1).map((lvl) => (
-                  <div key={lvl} className="flex items-center gap-2">
-                    <span className="font-mono text-xs text-[#4B534E] w-8">P{lvl}</span>
+                  <div key={lvl} className="flex items-center gap-2 min-w-0">
+                    <span className="font-mono text-xs text-[#4B534E] w-8 shrink-0">P{lvl}</span>
                     <input
                       value={sLabels[lvl] || ''}
                       onChange={(e) => setSLabels((prev) => ({ ...prev, [lvl]: e.target.value }))}
                       placeholder={`Categoria da prateleira ${lvl}`}
-                      className="flex-1 px-2.5 py-1.5 rounded-lg border border-[#D8CEBC] bg-white text-xs"
+                      className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-[#D8CEBC] bg-white text-xs"
                     />
                   </div>
                 ))}

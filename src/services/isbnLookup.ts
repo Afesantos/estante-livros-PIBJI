@@ -322,6 +322,53 @@ async function lookupOpenLibrarySearch(isbn: string): Promise<IsbnLookupResult |
 }
 
 /**
+ * 5.5) Fallback via Mercado Livre (MLB) — útil para livros brasileiros antigos/esgotados
+ */
+async function lookupMercadoLivre(isbn: string): Promise<IsbnLookupResult | null> {
+  try {
+    const res = await fetch(
+      `https://api.mercadolibre.com/sites/MLB/search?q=${encodeURIComponent(isbn)}&limit=3`
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    const results = Array.isArray(data?.results) ? data.results : [];
+    if (results.length === 0) return null;
+
+    const item = results[0];
+    if (!item || !item.title) return null;
+
+    const attrValue = (id: string) => {
+      const attrs = Array.isArray(item.attributes) ? item.attributes : [];
+      const found = attrs.find((a: { id?: string; value_name?: string }) => a.id === id);
+      return found?.value_name ? String(found.value_name).trim() : '';
+    };
+
+    const yearMatch = attrValue('PUBLICATION_YEAR').match(/\d{4}/);
+    const thumb = item.thumbnail
+      ? String(item.thumbnail).replace(/^http:/, 'https:').replace('-I.jpg', '-O.jpg')
+      : undefined;
+
+    return {
+      isbn: cleanIsbn(isbn),
+      title: String(item.title).trim(),
+      author: attrValue('AUTHOR'),
+      publisher: attrValue('PUBLISHER') || undefined,
+      year: yearMatch ? Number(yearMatch[0]) : undefined,
+      pages: attrValue('NUMBER_OF_PAGES')
+        ? Number(attrValue('NUMBER_OF_PAGES').replace(/\D/g, ''))
+        : undefined,
+      genre: 'Geral',
+      language: 'Português',
+      coverUrl: thumb,
+      synopsis: undefined,
+      source: 'Mercado Livre',
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * 6) Busca complementar por título quando todas as consultas por ISBN retornam sem autor.
  */
 async function lookupAuthorByTitle(title: string): Promise<string> {
@@ -361,6 +408,7 @@ export async function lookupBookByIsbn(rawIsbn: string): Promise<IsbnLookupResul
     lookupOpenLibrary,
     lookupGoogleBooksFreeSearch,
     lookupOpenLibrarySearch,
+    lookupMercadoLivre,
   ];
 
   for (const fn of sources) {

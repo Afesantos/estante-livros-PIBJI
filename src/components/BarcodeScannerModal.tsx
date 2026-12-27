@@ -118,6 +118,8 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   onRegisterManualIsbn,
   onLocateExistingBook,
 }) => {
+  const scanImageSrc = `${((import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL || './')}scan-me.jpeg`;
+
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraStarting, setCameraStarting] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -163,6 +165,10 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
     async (rawCode: string, forceRemoteLookup = false, fromCamera = false) => {
       const cleaned = cleanIsbn(rawCode);
       if (!cleaned) return;
+
+      // Desliga a câmera sempre antes de fazer a busca do ISBN
+      await stopCamera();
+
       setLastScanned(cleaned);
       setManualIsbn(cleaned);
       setLookupError(null);
@@ -208,7 +214,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
         setLoading(false);
       }
     },
-    [existingBooks]
+    [existingBooks, stopCamera]
   );
 
   const startCamera = useCallback(async () => {
@@ -416,66 +422,75 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="p-4 sm:p-6 overflow-y-auto space-y-4 sm:space-y-5 flex-1">
+        <div className="p-4 sm:p-6 overflow-y-auto overflow-x-hidden space-y-4 sm:space-y-5 flex-1">
           {/* Camera preview box */}
           <div className="rounded-xl border border-[#E2D9C9] bg-[#1D221F] overflow-hidden relative min-h-[210px] flex flex-col items-center justify-center text-center">
             <div id={readerId} className="w-full" />
             {!cameraActive && (
-              <div className="p-5 sm:p-6 flex flex-col items-center gap-3">
-                <div className="w-12 h-12 rounded-full bg-white/10 text-[#F5EBD6] flex items-center justify-center">
-                  {loading || cameraStarting ? (
-                    <Loader2 className="w-6 h-6 animate-spin text-[#E5C9A8]" />
-                  ) : (
-                    <Camera className="w-6 h-6" />
-                  )}
-                </div>
-                <div className="max-w-xs">
-                  {loading ? (
-                    <>
-                      <p className="text-sm font-semibold text-[#FAF6EE]">
-                        Aguarde, buscando dados do livro...
-                      </p>
-                      <p className="text-xs text-[#C6C2B9] mt-1">
-                        Consultando bases online para o código{' '}
-                        <span className="font-mono text-[#E5C9A8]">{lastScanned}</span>.
-                      </p>
-                    </>
-                  ) : (
-                    <>
-                      <p className="text-sm font-medium text-[#FAF6EE]">
-                        {cameraStarting
-                          ? 'Abrindo câmera...'
-                          : permissionState === 'granted'
-                            ? 'Câmera habilitada e pronta'
-                            : 'Leitor óptico pela câmera'}
-                      </p>
-                      <p className="text-xs text-[#C6C2B9] mt-1">
-                        {cameraStarting
-                          ? 'Aguarde um instante enquanto o leitor é iniciado.'
-                          : permissionState === 'granted'
-                            ? 'Toque em "Ler código" para apontar para o código de barras do livro.'
-                            : 'Aponte para o código de barras EAN-13 na contracapa do livro ou para um QR Code da sua estante.'}
-                      </p>
-                      {!cameraStarting && permissionState === 'prompt' && (
-                        <p className="text-[11px] text-[#E5C9A8] mt-2 leading-relaxed">
-                          Dica: ao autorizar, escolha &ldquo;Permitir enquanto visita o site&rdquo; ou
-                          &ldquo;Sempre permitir&rdquo; — nas próximas vezes a câmera abrirá automaticamente.
+              <>
+                <img
+                  src={scanImageSrc}
+                  alt=""
+                  aria-hidden="true"
+                  className="absolute inset-0 w-full h-full object-cover opacity-35 pointer-events-none select-none"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#1D221F]/90 via-[#1D221F]/60 to-[#1D221F]/55 pointer-events-none" />
+                <div className="relative z-10 p-5 sm:p-6 flex flex-col items-center gap-3">
+                  <div className="w-12 h-12 rounded-full bg-white/15 backdrop-blur-[2px] text-[#F5EBD6] flex items-center justify-center">
+                    {loading || cameraStarting ? (
+                      <Loader2 className="w-6 h-6 animate-spin text-[#E5C9A8]" />
+                    ) : (
+                      <Camera className="w-6 h-6" />
+                    )}
+                  </div>
+                  <div className="max-w-xs">
+                    {loading ? (
+                      <>
+                        <p className="text-sm font-semibold text-[#FAF6EE]">
+                          Aguarde, buscando dados do livro...
                         </p>
-                      )}
-                    </>
+                        <p className="text-xs text-[#E8E3D9] mt-1">
+                          Consultando bases online para o código{' '}
+                          <span className="font-mono text-[#E5C9A8]">{lastScanned}</span>.
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-sm font-medium text-[#FAF6EE]">
+                          {cameraStarting
+                            ? 'Abrindo câmera...'
+                            : permissionState === 'granted'
+                              ? 'Câmera habilitada e pronta'
+                              : 'Leitor óptico pela câmera'}
+                        </p>
+                        <p className="text-xs text-[#E8E3D9] mt-1">
+                          {cameraStarting
+                            ? 'Aguarde um instante enquanto o leitor é iniciado.'
+                            : permissionState === 'granted'
+                              ? 'Toque em "Ler código" para apontar para o código de barras do livro.'
+                              : 'Aponte para o código de barras EAN-13 na contracapa do livro ou para um QR Code da sua estante.'}
+                        </p>
+                        {!cameraStarting && permissionState === 'prompt' && (
+                          <p className="text-[11px] text-[#E5C9A8] mt-2 leading-relaxed">
+                            Dica: ao autorizar, escolha &ldquo;Permitir enquanto visita o site&rdquo; ou
+                            &ldquo;Sempre permitir&rdquo; — nas próximas vezes a câmera abrirá automaticamente.
+                          </p>
+                        )}
+                      </>
+                    )}
+                  </div>
+                  {!cameraStarting && !loading && (
+                    <button
+                      type="button"
+                      onClick={() => void startCamera()}
+                      className="mt-1 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#B85C38] hover:bg-[#97482A] text-white text-sm font-medium transition-colors cursor-pointer shadow-sm"
+                    >
+                      <Camera className="w-4 h-4" />
+                      {permissionState === 'granted' ? 'Ler código' : 'Ativar câmera'}
+                    </button>
                   )}
                 </div>
-                {!cameraStarting && !loading && (
-                  <button
-                    type="button"
-                    onClick={() => void startCamera()}
-                    className="mt-1 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#B85C38] hover:bg-[#97482A] text-white text-sm font-medium transition-colors cursor-pointer"
-                  >
-                    <Camera className="w-4 h-4" />
-                    {permissionState === 'granted' ? 'Ler código' : 'Ativar câmera'}
-                  </button>
-                )}
-              </div>
+              </>
             )}
             {cameraActive && (
               <button
