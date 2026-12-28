@@ -69,6 +69,7 @@ import {
   isAdminUser,
   listRegisteredUsers,
   loadStoredUser,
+  saveStoredUser,
   signOutUser,
 } from './services/authService';
 import { signOutFromFirebase } from './services/firebaseAuth';
@@ -107,9 +108,24 @@ export function App() {
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => loadStoredUser());
-  const [authModalOpen, setAuthModalOpen] = useState<boolean>(() => !loadStoredUser());
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => {
+    const stored = loadStoredUser();
+    if (!stored) return null;
+    if (stored.isAnonymous) return null;
+    return stored;
+  });
+  const [authModalOpen, setAuthModalOpen] = useState<boolean>(() => {
+    const stored = loadStoredUser();
+    return !stored || Boolean(stored.isAnonymous);
+  });
   const isReadOnly = !canUserWrite(currentUser);
+  useEffect(() => {
+    if (currentUser && !currentUser.isAnonymous) {
+      saveStoredUser(currentUser);
+    }
+  }, [currentUser]);
+
+
 
   const SHELF_OWNERS_KEY = 'ex-libris:shelf-owners:v1';
   const [shelfOwners, setShelfOwners] = useState<Record<string, string>>(() => {

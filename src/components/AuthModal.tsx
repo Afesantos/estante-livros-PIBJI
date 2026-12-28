@@ -212,6 +212,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             ...fbUser,
             photoURL: photoUrl || fbUser.photoURL,
           });
+          await registerManualUser({
+            name: name.trim() || user.name,
+            email: cleanEmail,
+            password,
+            photoUrl: photoUrl || user.photoUrl,
+          }).catch(() => {});
           onAuthenticated(user);
           onClose();
           return;
