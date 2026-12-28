@@ -62,6 +62,7 @@ import { AuthModal } from './components/AuthModal';
 import { SharedShelvesBanner } from './components/SharedShelvesBanner';
 import {
   canCreateShelf,
+  createAnonymousUser,
   canManageShelf,
   canUserWrite,
   getAdminEmail,
@@ -1325,7 +1326,14 @@ export function App() {
       <AuthModal
         open={authModalOpen}
         allowClose={Boolean(currentUser)}
-        onClose={() => setAuthModalOpen(false)}
+        onClose={() => {
+          if (!currentUser) {
+            const anon = createAnonymousUser();
+            setCurrentUser(anon);
+            showToast('Modo anônimo ativado (somente estantes compartilhadas).');
+          }
+          setAuthModalOpen(false);
+        }}
         onAuthenticated={(user) => {
           const normalizedUser: UserProfile =
             !user.isAnonymous &&

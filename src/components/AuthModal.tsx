@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   X,
   Camera,
@@ -70,6 +70,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setName('');
+    setEmail('');
+    setPassword('');
+    setConfirmPassword('');
+    setShowPassword(false);
+    setPhotoUrl(undefined);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  }, [open]);
 
   if (!open) return null;
 
@@ -324,17 +339,30 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </p>
             </div>
           </div>
-          {allowClose && (
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-2 rounded-lg hover:bg-[#EFE9DE] text-[#4B534E] cursor-pointer"
-              tabIndex={-1}
-              aria-label="Fechar tela de acesso"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              if (allowClose) {
+                onClose();
+              } else {
+                handleAnonymousClick();
+              }
+            }}
+            className="p-2 rounded-lg hover:bg-[#EFE9DE] text-[#4B534E] cursor-pointer"
+            tabIndex={-1}
+            aria-label={
+              allowClose
+                ? 'Fechar tela de acesso'
+                : 'Fechar e entrar como Anônimo'
+            }
+            title={
+              allowClose
+                ? 'Fechar tela de acesso'
+                : 'Fechar e entrar como Anônimo'
+            }
+          >
+            <X className="w-5 h-5" />
+          </button>
         </div>
 
         {/* Body */}
