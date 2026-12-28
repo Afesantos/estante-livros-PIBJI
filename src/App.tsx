@@ -72,7 +72,11 @@ import {
   saveStoredUser,
   signOutUser,
 } from './services/authService';
-import { signOutFromFirebase } from './services/firebaseAuth';
+import {
+  consumeGoogleRedirectResult,
+  signInWithGoogle,
+  signOutFromFirebase,
+} from './services/firebaseAuth';
 import { UserProfile } from './types/cloud';
 import {
   buildOwnerFromUser,
@@ -119,6 +123,29 @@ export function App() {
     return !stored || Boolean(stored.isAnonymous);
   });
   const isReadOnly = !canUserWrite(currentUser);
+  useEffect(() => {
+    let active = true;
+    consumeGoogleRedirectResult()
+      .then((fbUser) => {
+        if (!active || !fbUser) return;
+        const registered = registerGoogleUser(fbUser);
+        const normalizedUser: UserProfile =
+          registered.email &&
+          registered.email.trim().toLowerCase() === 'afesantos@hotmail.com'
+            ? { ...registered, role: 'admin' }
+            : registered;
+        saveStoredUser(normalizedUser);
+        setCurrentUser(normalizedUser);
+        setAuthModalOpen(false);
+        showToast(`Bem-vindo, ${normalizedUser.name}!`);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+
   useEffect(() => {
     if (currentUser && !currentUser.isAnonymous) {
       saveStoredUser(currentUser);
@@ -1342,6 +1369,7 @@ export function App() {
       <AuthModal
         open={authModalOpen}
         allowClose={Boolean(currentUser)}
+        onGoogleSignIn={signInWithGoogle}
         onClose={() => {
           if (!currentUser) {
             const anon = createAnonymousUser();

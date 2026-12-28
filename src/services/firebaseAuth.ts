@@ -3,7 +3,12 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
+  onAuthStateChanged,
   signOut as firebaseSignOut,
+  type User,
+  type Unsubscribe,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   updateProfile,
@@ -54,15 +59,67 @@ export async function signInWithGoogle(): Promise<GoogleAuthUser> {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
 
-  const result = await signInWithPopup(auth, provider);
-  const user = result.user;
+  try {
+    const result = await signInWithPopup(auth, provider);
+    const user = result.user;
 
+    return {
+      uid: user.uid,
+      displayName: user.displayName,
+      email: user.email,
+      photoURL: user.photoURL,
+    };
+  } catch (err: unknown) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code || '')
+        : '';
+    if (
+      code === 'auth/popup-blocked' ||
+      code === 'auth/cancelled-popup-request' ||
+      code === 'auth/operation-not-supported-in-this-environment'
+    ) {
+      await signInWithRedirect(auth, provider);
+      return new Promise<GoogleAuthUser>(() => {});
+    }
+    throw err;
+  }
+}
+
+export async function consumeGoogleRedirectResult(): Promise<GoogleAuthUser | null> {
+  if (!isFirebaseConfigured()) return null;
+  const auth = getFirebaseAuthInstance();
+  const result = await getRedirectResult(auth);
+  if (!result?.user) return null;
+  const u = result.user;
   return {
-    uid: user.uid,
-    displayName: user.displayName,
-    email: user.email,
-    photoURL: user.photoURL,
+    uid: u.uid,
+    displayName: u.displayName,
+    email: u.email,
+    photoURL: u.photoURL,
   };
+}
+
+export function subscribeFirebaseAuthState(
+  callback: (user: GoogleAuthUser | null) => void
+): Unsubscribe {
+  if (!isFirebaseConfigured()) {
+    callback(null);
+    return () => {};
+  }
+  const auth = getFirebaseAuthInstance();
+  return onAuthStateChanged(auth, (u: User | null) => {
+    if (!u) {
+      callback(null);
+      return;
+    }
+    callback({
+      uid: u.uid,
+      displayName: u.displayName,
+      email: u.email,
+      photoURL: u.photoURL,
+    });
+  });
 }
 
 /**
