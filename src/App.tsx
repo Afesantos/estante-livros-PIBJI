@@ -69,6 +69,7 @@ import {
   isAdminUser,
   listRegisteredUsers,
   loadStoredUser,
+  registerGoogleUser,
   saveStoredUser,
   signOutUser,
 } from './services/authService';
