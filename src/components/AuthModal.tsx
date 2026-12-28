@@ -223,7 +223,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             photoUrl: photoUrl || user.photoUrl,
           }).catch(() => {});
           onAuthenticated(user);
-          onClose();
           return;
         }
         const user = await registerManualUser({
@@ -233,14 +232,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           photoUrl,
         });
         onAuthenticated(user);
-        onClose();
       } else {
         const adminEmail = getAdminEmail();
         if (isFirebaseConfigured() && cleanEmail.includes('@') && cleanEmail !== adminEmail) {
           const fbUser = await signInWithEmailPassword(cleanEmail, password);
           const user = registerGoogleUser(fbUser);
           onAuthenticated(user);
-          onClose();
           return;
         }
         if (
@@ -263,12 +260,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             createdAt: new Date().toISOString(),
           };
           onAuthenticated(adminUser);
-          onClose();
           return;
         }
         const user = await loginManualUser(cleanEmail, password);
         onAuthenticated(user);
-        onClose();
       }
     } catch (err) {
       setErrorMsg(
@@ -306,7 +301,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           isAnonymous: false,
         };
         onAuthenticated(googleUser);
-        onClose();
       } else {
         setErrorMsg(
           'Integração direta com Google ainda não configurada. Preencha nome, e-mail, senha e foto abaixo para entrar.'
@@ -324,7 +318,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const handleAnonymousClick = () => {
     const anon = createAnonymousUser();
     onAuthenticated(anon);
-    onClose();
   };
 
   return (

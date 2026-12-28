@@ -1417,11 +1417,14 @@ export function App() {
         allowClose={Boolean(currentUser)}
         onGoogleSignIn={signInWithGoogle}
         onClose={() => {
-          if (!currentUser) {
+          setCurrentUser((prev) => {
+            if (prev) return prev;
+            const stored = loadStoredUser();
+            if (stored && !stored.isAnonymous) return stored;
             const anon = createAnonymousUser();
-            setCurrentUser(anon);
             showToast('Modo anônimo ativado (somente estantes compartilhadas).');
-          }
+            return anon;
+          });
           setAuthModalOpen(false);
         }}
         onAuthenticated={(user) => {
