@@ -14,6 +14,9 @@ import {
   Check,
   AlertCircle,
   Settings,
+  LogOut,
+  User,
+  Eye,
 } from 'lucide-react';
 import {
   ActiveTab,
@@ -46,7 +49,7 @@ import {
 } from './utils/location';
 import { useUsbScanner } from './hooks/useUsbScanner';
 import { CatalogView } from './components/CatalogView';
-import { BookshelfMapView } from './components/BookshelfMapView';
+import { BookshelfMapView, ShelfOwnerMeta } from './components/BookshelfMapView';
 import { LoansView } from './components/LoansView';
 import { LabelsView } from './components/LabelsView';
 import { BarcodeScannerModal } from './components/BarcodeScannerModal';
@@ -54,6 +57,26 @@ import { BookFormModal } from './components/BookFormModal';
 import { BookDetailDrawer } from './components/BookDetailDrawer';
 import { LendModal } from './components/LendModal';
 import { SettingsModal } from './components/SettingsModal';
+import { InstallAppBanner, isAppAlreadyInstalled } from './components/InstallAppBanner';
+import { AuthModal } from './components/AuthModal';
+import { SharedShelvesBanner } from './components/SharedShelvesBanner';
+import {
+  canCreateShelf,
+  canManageShelf,
+  canUserWrite,
+  getAdminEmail,
+  isAdminUser,
+  listRegisteredUsers,
+  loadStoredUser,
+  signOutUser,
+} from './services/authService';
+import { signOutFromFirebase } from './services/firebaseAuth';
+import { UserProfile } from './types/cloud';
+import {
+  buildOwnerFromUser,
+  removeBookOwnerInfo,
+  saveBookOwnerInfo,
+} from './utils/bookOwner';
 
 export function App() {
   const [data, setData] = useState<LibraryData>(() => loadLibraryData());
@@ -61,6 +84,7 @@ export function App() {
 
   // Modals & Drawers
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [installBannerOpen, setInstallBannerOpen] = useState(false);
   const [bookFormOpen, setBookFormOpen] = useState(false);
   const [editingBook, setEditingBook] = useState<Book | null>(null);
   const [prefillLookup, setPrefillLookup] = useState<IsbnLookupResult | null>(null);
@@ -82,6 +106,134 @@ export function App() {
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => loadStoredUser());
+  const [authModalOpen, setAuthModalOpen] = useState<boolean>(() => !loadStoredUser());
+  const isReadOnly = !canUserWrite(currentUser);
+
+  const SHELF_OWNERS_KEY = 'ex-libris:shelf-owners:v1';
+  const [shelfOwners, setShelfOwners] = useState<Record<string, string>>(() => {
+    try {
+      const raw = window.localStorage.getItem(SHELF_OWNERS_KEY);
+      return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const saveShelfOwner = (shelfId: string, ownerUid: string) => {
+    setShelfOwners((prev) => {
+      const next = { ...prev, [shelfId]: ownerUid };
+      try {
+        window.localStorage.setItem(SHELF_OWNERS_KEY, JSON.stringify(next));
+      } catch {
+        // Ignora falha de quota
+      }
+      return next;
+    });
+  };
+
+  const getEffectiveShelfOwner = (shelfId: string): string | undefined => {
+    const mapped = shelfOwners[shelfId];
+    if (mapped) return mapped;
+    const shelf = data.shelves.find((s) => s.id === shelfId) as
+      | (Bookshelf & { ownerId?: string })
+      | undefined;
+    return shelf?.ownerId;
+  };
+
+  const removeShelfOwner = (shelfId: string) => {
+    setShelfOwners((prev) => {
+      const next = { ...prev };
+      delete next[shelfId];
+      try {
+        window.localStorage.setItem(SHELF_OWNERS_KEY, JSON.stringify(next));
+      } catch {
+        // Ignora falha de quota
+      }
+      return next;
+    });
+  };
+
+  const OWNER_PROFILES_KEY = 'ex-libris:owner-profiles:v1';
+  const [ownerProfiles, setOwnerProfiles] = useState<Record<string, ShelfOwnerMeta>>(() => {
+    try {
+      const raw = window.localStorage.getItem(OWNER_PROFILES_KEY);
+      return raw ? (JSON.parse(raw) as Record<string, ShelfOwnerMeta>) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const saveOwnerProfile = (meta: ShelfOwnerMeta) => {
+    if (!meta.uid) return;
+    setOwnerProfiles((prev) => {
+      const next = { ...prev, [meta.uid]: meta };
+      try {
+        window.localStorage.setItem(OWNER_PROFILES_KEY, JSON.stringify(next));
+      } catch {
+        // Ignora falha de quota
+      }
+      return next;
+    });
+  };
+
+  const SHARED_SHELVES_KEY = 'ex-libris:shared-shelf-ids:v1';
+  const [sharedShelfIds, setSharedShelfIds] = useState<string[]>(() => {
+    try {
+      const raw = window.localStorage.getItem(SHARED_SHELVES_KEY);
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const handleToggleShelfSharing = (shelfId: string, isShared: boolean) => {
+    setSharedShelfIds((prev) => {
+      const set = new Set(prev);
+      if (isShared) set.add(shelfId);
+      else set.delete(shelfId);
+      const next = Array.from(set);
+      try {
+        window.localStorage.setItem(SHARED_SHELVES_KEY, JSON.stringify(next));
+      } catch {
+        // Ignora falha de quota
+      }
+      return next;
+    });
+    showToast(
+      isShared
+        ? 'Estante liberada para visualização por outras pessoas e anônimos.'
+        : 'Estante definida como privada.'
+    );
+  };
+
+  const assertCanManageShelf = (shelfId: string | undefined, actionLabel: string): boolean => {
+    if (!canCreateShelf(currentUser)) {
+      showToast(`Usuário anônimo não pode ${actionLabel}.`, 'err');
+      setAuthModalOpen(true);
+      return false;
+    }
+    const ownerId = shelfId ? getEffectiveShelfOwner(shelfId) : undefined;
+    if (!canManageShelf(currentUser, ownerId)) {
+      showToast(`Somente o dono da estante ou o Administrador pode ${actionLabel}.`, 'err');
+      return false;
+    }
+    return true;
+  };
+
+  const handleLogout = async () => {
+    try {
+      await signOutFromFirebase();
+    } catch {
+      // Ignora erro caso tenha sido login manual ou anônimo
+    }
+    signOutUser();
+    setCurrentUser(null);
+    setAuthModalOpen(true);
+    setMenuOpen(false);
+    showToast('Sessão encerrada com sucesso.');
+  };
+
   const [sqliteReady, setSqliteReady] = useState(false);
 
   useEffect(() => {
@@ -100,6 +252,12 @@ export function App() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!currentUser) {
+      setAuthModalOpen(true);
+    }
+  }, [currentUser]);
 
   useEffect(() => {
     if (!sqliteReady) return;
@@ -152,6 +310,7 @@ export function App() {
           setEditingBook(null);
           setPrefillLookup(null);
           setPrefillIsbn(cleaned);
+          showToast('Falha na consulta online. Preencha os dados manualmente.', 'err');
           setBookFormOpen(true);
         }
       } else {
@@ -159,6 +318,100 @@ export function App() {
       }
     },
   });
+
+  const visibleShelves = useMemo(() => {
+    if (currentUser?.isAnonymous) {
+      return data.shelves.filter((s) => sharedShelfIds.includes(s.id));
+    }
+    return data.shelves;
+  }, [currentUser, data.shelves, sharedShelfIds]);
+
+  const visibleShelfIds = useMemo(
+    () => new Set(visibleShelves.map((s) => s.id)),
+    [visibleShelves]
+  );
+
+  const visibleBooks = useMemo(() => {
+    if (currentUser?.isAnonymous) {
+      return data.books.filter((b) => visibleShelfIds.has(b.shelfId));
+    }
+    return data.books;
+  }, [currentUser, data.books, visibleShelfIds]);
+
+  const visibleBookIds = useMemo(
+    () => new Set(visibleBooks.map((b) => b.id)),
+    [visibleBooks]
+  );
+
+  const visibleLoans = useMemo(() => {
+    if (currentUser?.isAnonymous) {
+      return data.loans.filter((l) => visibleBookIds.has(l.bookId));
+    }
+    return data.loans;
+  }, [currentUser, data.loans, visibleBookIds]);
+
+  const booksById = useMemo(() => {
+    const map = new Map<string, Book>();
+    for (const b of data.books) {
+      map.set(b.id, b);
+    }
+    return map;
+  }, [data.books]);
+
+  const loansById = useMemo(() => {
+    const map = new Map<string, LoanRecord>();
+    for (const l of data.loans) {
+      map.set(l.id, l);
+    }
+    return map;
+  }, [data.loans]);
+
+  const mergedShelfOwners = useMemo<Record<string, string>>(() => {
+    const merged: Record<string, string> = { ...shelfOwners };
+    for (const s of data.shelves) {
+      const sOwner = (s as Bookshelf & { ownerId?: string }).ownerId;
+      if (sOwner && !merged[s.id]) merged[s.id] = sOwner;
+    }
+    return merged;
+  }, [shelfOwners, data.shelves]);
+
+  const availableOwners = useMemo<ShelfOwnerMeta[]>(() => {
+    const adminEmail = getAdminEmail();
+    const map = new Map<string, ShelfOwnerMeta>();
+
+    for (const acc of listRegisteredUsers()) {
+      map.set(acc.uid, {
+        uid: acc.uid,
+        name: acc.name,
+        email: acc.email,
+      });
+    }
+
+    for (const profile of Object.values(ownerProfiles)) {
+      const email = (profile.email || '').trim().toLowerCase();
+      if (!profile.uid || profile.uid.startsWith('admin-')) continue;
+      if (email && email === adminEmail) continue;
+      if (!map.has(profile.uid)) {
+        map.set(profile.uid, profile);
+      }
+    }
+
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  }, [ownerProfiles, currentUser]);
+
+  const userShelvesForSettings = useMemo(
+    () =>
+      data.shelves
+        .filter((s) => isAdminUser(currentUser) || shelfOwners[s.id] === currentUser?.uid)
+        .map((s) => ({
+          id: s.id,
+          code: s.code,
+          name: s.name,
+          room: s.room,
+          isShared: sharedShelfIds.includes(s.id),
+        })),
+    [data.shelves, currentUser, shelfOwners, sharedShelfIds]
+  );
 
   const selectedBook = useMemo(
     () => data.books.find((b) => b.id === selectedBookId) || null,
@@ -187,6 +440,19 @@ export function App() {
     quantity: number = 1
   ) => {
     if (existingId) {
+      const currentBook = data.books.find((b) => b.id === existingId);
+      if (currentBook && !assertCanManageShelf(currentBook.shelfId, 'editar este livro')) {
+        return;
+      }
+      if (!assertCanManageShelf(bookData.shelfId, 'mover/editar livros nesta estante')) {
+        return;
+      }
+    } else {
+      if (!assertCanManageShelf(bookData.shelfId, 'cadastrar livros nesta estante')) {
+        return;
+      }
+    }
+    if (existingId) {
       setData((prev) => ({
         ...prev,
         books: prev.books.map((b) => (b.id === existingId ? { ...b, ...bookData } : b)),
@@ -197,13 +463,26 @@ export function App() {
       const now = new Date().toISOString();
       const newBooks: Book[] = [];
 
+      const ownerInfo = buildOwnerFromUser(currentUser);
       for (let i = 0; i < count; i++) {
-        newBooks.push({
+        const newBookId = createId('bk');
+        const bookWithOwner = {
           ...bookData,
+          ...(ownerInfo
+            ? {
+                ownerId: ownerInfo.ownerId,
+                ownerName: ownerInfo.ownerName,
+                ownerEmail: ownerInfo.ownerEmail,
+              }
+            : {}),
           position: bookData.position + i,
-          id: createId('bk'),
+          id: newBookId,
           createdAt: now,
-        });
+        } as Book;
+        if (ownerInfo) {
+          saveBookOwnerInfo(newBookId, ownerInfo);
+        }
+        newBooks.push(bookWithOwner);
       }
 
       setData((prev) => ({
@@ -227,6 +506,7 @@ export function App() {
   };
 
   const openAddCopyForm = (book: Book) => {
+    if (!assertCanManageShelf(book.shelfId, 'adicionar cópias nesta estante')) return;
     setEditingBook(null);
     setIsCopyPrefill(true);
     setPrefillIsbn(undefined);
@@ -248,6 +528,11 @@ export function App() {
   };
 
   const handleUpdateBook = (bookId: string, patch: Partial<Book>, toastMessage?: string) => {
+    const target = data.books.find((b) => b.id === bookId);
+    if (!assertCanManageShelf(target?.shelfId, 'alterar este livro')) return;
+    if (patch.shelfId && patch.shelfId !== target?.shelfId) {
+      if (!assertCanManageShelf(patch.shelfId, 'mover livros para esta estante')) return;
+    }
     setData((prev) => ({
       ...prev,
       books: prev.books.map((b) => (b.id === bookId ? { ...b, ...patch } : b)),
@@ -258,6 +543,8 @@ export function App() {
   };
 
   const handleDeleteBook = (book: Book) => {
+    if (!assertCanManageShelf(book.shelfId, 'excluir este livro')) return;
+    removeBookOwnerInfo(book.id);
     setData((prev) => ({
       ...prev,
       books: prev.books.filter((b) => b.id !== book.id),
@@ -268,6 +555,8 @@ export function App() {
   };
 
   const handleChangeReadStatus = (bookId: string, status: ReadStatus) => {
+    const target = data.books.find((b) => b.id === bookId);
+    if (!assertCanManageShelf(target?.shelfId, 'alterar o status de leitura deste livro')) return;
     setData((prev) => ({
       ...prev,
       books: prev.books.map((b) =>
@@ -283,18 +572,82 @@ export function App() {
   };
 
   // Shelves CRUD
-  const handleSaveShelf = (shelfData: Omit<Bookshelf, 'id'>, existingId?: string) => {
+  const handleSaveShelf = (
+    shelfData: Omit<Bookshelf, 'id'>,
+    existingId?: string,
+    ownerOverride?: ShelfOwnerMeta
+  ) => {
+    if (!canCreateShelf(currentUser)) {
+      showToast('Usuário anônimo não pode criar ou editar estantes.', 'err');
+      setAuthModalOpen(true);
+      return;
+    }
+    const admin = isAdminUser(currentUser);
     if (existingId) {
+      const ownerId = getEffectiveShelfOwner(existingId);
+      if (!canManageShelf(currentUser, ownerId)) {
+        showToast('Somente o criador da estante ou o Administrador pode alterá-la.', 'err');
+        return;
+      }
+      if (admin && ownerOverride?.uid) {
+        saveShelfOwner(existingId, ownerOverride.uid);
+        saveOwnerProfile(ownerOverride);
+      }
       setData((prev) => ({
         ...prev,
-        shelves: prev.shelves.map((s) => (s.id === existingId ? { ...s, ...shelfData } : s)),
+        shelves: prev.shelves.map((s) =>
+          s.id === existingId
+            ? ({
+                ...s,
+                ...shelfData,
+                ...(admin && ownerOverride?.uid
+                  ? {
+                      ownerId: ownerOverride.uid,
+                      ownerName: ownerOverride.name,
+                      ownerEmail: ownerOverride.email,
+                    }
+                  : {}),
+              } as Bookshelf)
+            : s
+        ),
       }));
       showToast(`Estante “${shelfData.name}” atualizada.`);
     } else {
+      const baseOwner: ShelfOwnerMeta | null =
+        admin && ownerOverride?.uid
+          ? ownerOverride
+          : currentUser?.uid
+            ? {
+                uid: currentUser.uid,
+                name: currentUser.name,
+                email: currentUser.email || undefined,
+              }
+            : null;
       const newShelf: Bookshelf = {
         ...shelfData,
+        ...(baseOwner
+          ? {
+              ownerId: baseOwner.uid,
+              ownerName: baseOwner.name,
+              ownerEmail: baseOwner.email,
+            }
+          : {}),
         id: createId('shelf'),
       };
+      const effectiveOwner: ShelfOwnerMeta | null =
+        admin && ownerOverride?.uid
+          ? ownerOverride
+          : currentUser?.uid
+            ? {
+                uid: currentUser.uid,
+                name: currentUser.name,
+                email: currentUser.email || undefined,
+              }
+            : null;
+      if (effectiveOwner) {
+        saveShelfOwner(newShelf.id, effectiveOwner.uid);
+        saveOwnerProfile(effectiveOwner);
+      }
       setData((prev) => ({
         ...prev,
         shelves: [...prev.shelves, newShelf],
@@ -304,10 +657,18 @@ export function App() {
   };
 
   const handleQuickCreateShelf = (shelfData: Omit<Bookshelf, 'id'>): Bookshelf => {
+    if (!canCreateShelf(currentUser)) {
+      showToast('Usuário anônimo não pode criar estantes.', 'err');
+      setAuthModalOpen(true);
+      throw new Error('Usuário anônimo não pode criar estantes.');
+    }
     const newShelf: Bookshelf = {
       ...shelfData,
       id: createId('shelf'),
     };
+    if (currentUser?.uid) {
+      saveShelfOwner(newShelf.id, currentUser.uid);
+    }
     setData((prev) => ({
       ...prev,
       shelves: [...prev.shelves, newShelf],
@@ -317,6 +678,17 @@ export function App() {
   };
 
   const handleDeleteShelf = (shelfId: string) => {
+    if (!canCreateShelf(currentUser)) {
+      showToast('Usuário anônimo não pode deletar estantes.', 'err');
+      setAuthModalOpen(true);
+      return;
+    }
+    const ownerId = getEffectiveShelfOwner(shelfId);
+    if (!canManageShelf(currentUser, ownerId)) {
+      showToast('Somente o criador da estante ou o Administrador pode deletá-la.', 'err');
+      return;
+    }
+    removeShelfOwner(shelfId);
     setData((prev) => ({
       ...prev,
       shelves: prev.shelves.filter((s) => s.id !== shelfId),
@@ -359,6 +731,8 @@ export function App() {
     dueDate: string;
     notes?: string;
   }) => {
+    const targetBook = data.books.find((b) => b.id === payload.bookId);
+    if (!assertCanManageShelf(targetBook?.shelfId, 'emprestar livros desta estante')) return;
     const loan: LoanRecord = {
       id: createId('ln'),
       ...payload,
@@ -372,6 +746,9 @@ export function App() {
   };
 
   const handleReturnLoan = (loanId: string) => {
+    const loan = loansById.get(loanId);
+    const targetBook = loan ? booksById.get(loan.bookId) : undefined;
+    if (!assertCanManageShelf(targetBook?.shelfId, 'registrar devolução nesta estante')) return;
     const today = getTodayISO();
     setData((prev) => ({
       ...prev,
@@ -381,6 +758,9 @@ export function App() {
   };
 
   const handleExtendLoan = (loanId: string, extraDays: number) => {
+    const loan = loansById.get(loanId);
+    const targetBook = loan ? booksById.get(loan.bookId) : undefined;
+    if (!assertCanManageShelf(targetBook?.shelfId, 'prorrogar empréstimo nesta estante')) return;
     setData((prev) => ({
       ...prev,
       loans: prev.loans.map((l) =>
@@ -410,6 +790,12 @@ export function App() {
 
   // Import / Export / Reset
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!isAdminUser(currentUser)) {
+      showToast('Somente o Administrador pode importar backup global.', 'err');
+      e.target.value = '';
+      setMenuOpen(false);
+      return;
+    }
     const file = e.target.files?.[0];
     if (!file) return;
     try {
@@ -425,12 +811,21 @@ export function App() {
   };
 
   const handleResetDemo = () => {
+    if (!isAdminUser(currentUser)) {
+      showToast('Somente o Administrador pode restaurar os livros de exemplo.', 'err');
+      setMenuOpen(false);
+      return;
+    }
     setData(createSeedData());
     setMenuOpen(false);
     showToast('Acervo de exemplo restaurado.');
   };
 
   const handleClearAllData = async () => {
+    if (!isAdminUser(currentUser)) {
+      showToast('Somente o Administrador pode limpar todos os dados.', 'err');
+      return;
+    }
     const emptyData: LibraryData = {
       books: [],
       shelves: data.shelves,
@@ -475,9 +870,11 @@ export function App() {
             onClick={() => setActiveTab('catalogo')}
             className="flex items-center gap-2 sm:gap-2.5 text-left cursor-pointer shrink-0 min-w-0"
           >
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#24473A] text-[#FAF6EE] flex items-center justify-center shadow-xs shrink-0">
-              <BookMarked className="w-4 h-4 sm:w-5 sm:h-5" />
-            </div>
+            <img
+              src={`${import.meta.env.BASE_URL}logo_app.png`}
+              alt="Logo Ex Libris"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl object-cover shadow-xs shrink-0 border border-[#E2D9C9] bg-[#24473A]"
+            />
             <div className="leading-tight min-w-0">
               <h1 className="font-display text-lg sm:text-xl font-semibold tracking-tight text-[#1D221F] truncate">
                 Ex Libris
@@ -526,10 +923,11 @@ export function App() {
 
           {/* Primary Actions */}
           <div className="flex items-center gap-1 sm:gap-1.5 lg:gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setScannerOpen(true)}
-              className="inline-flex items-center justify-center gap-1.5 p-2 sm:px-2.5 lg:px-3 sm:py-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] text-[#1D221F] text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+            {!isReadOnly && (
+              <button
+                type="button"
+                onClick={() => setScannerOpen(true)}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 sm:px-2.5 lg:px-3 sm:py-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] text-[#1D221F] text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer"
               title="Escanear código de barras / ISBN"
               aria-label="Escanear código de barras / ISBN"
             >
@@ -537,25 +935,28 @@ export function App() {
               <span className="hidden sm:inline">Escanear</span>
               <span className="hidden lg:inline">ISBN</span>
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                setEditingBook(null);
-                setPrefillLookup(null);
-                setPrefillIsbn(undefined);
-                setBookFormOpen(true);
-              }}
-              className="inline-flex items-center justify-center gap-1.5 p-2 sm:px-3 lg:px-3.5 sm:py-2 rounded-xl bg-[#B85C38] hover:bg-[#97482A] text-white text-xs font-semibold whitespace-nowrap shrink-0 shadow-xs transition-colors cursor-pointer"
-              aria-label="Novo livro"
-            >
-              <Plus className="w-4 h-4 shrink-0" />
-              <span className="hidden sm:inline">Novo livro</span>
-            </button>
+            )}
+            {!isReadOnly && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingBook(null);
+                  setPrefillLookup(null);
+                  setPrefillIsbn(undefined);
+                  setBookFormOpen(true);
+                }}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 sm:px-3 lg:px-3.5 sm:py-2 rounded-xl bg-[#B85C38] hover:bg-[#97482A] text-white text-xs font-semibold whitespace-nowrap shrink-0 shadow-xs transition-colors cursor-pointer"
+                aria-label="Novo livro"
+              >
+                <Plus className="w-4 h-4 shrink-0" />
+                <span className="hidden sm:inline">Novo livro</span>
+              </button>
+            )}
 
             <button
               type="button"
-              onClick={() => setSettingsOpen(true)}
-              className="inline-flex items-center justify-center gap-1.5 p-2 sm:px-2.5 lg:px-3 sm:py-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] text-[#1D221F] text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+              onClick={() => { setMenuOpen(false); setSettingsOpen(true); }}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 sm:px-2.5 lg:px-3 sm:py-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] text-[#1D221F] text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer"
               title="Configuração"
               aria-label="Configuração"
             >
@@ -621,6 +1022,19 @@ export function App() {
                       <RotateCcw className="w-3.5 h-3.5" />
                       Restaurar livros de exemplo
                     </button>
+                    {currentUser && (
+                      <>
+                        <div className="my-1 border-t border-[#EFE9DE]" />
+                        <button
+                          type="button"
+                          onClick={handleLogout}
+                          className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-[#FBE9E7] text-[#9A2E26] font-medium cursor-pointer"
+                        >
+                          <LogOut className="w-3.5 h-3.5" />
+                          Sair / Trocar conta
+                        </button>
+                      </>
+                    )}
                   </div>
                 </>
               )}
@@ -669,12 +1083,69 @@ export function App() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-8 space-y-5">
+        {currentUser && (
+          <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-2xl bg-[#FFFDF9] border border-[#E2D9C9] shadow-xs no-print">
+            <div className="flex items-center gap-2.5 min-w-0">
+              {currentUser.photoUrl ? (
+                <img
+                  src={currentUser.photoUrl}
+                  alt={currentUser.name}
+                  className="w-8 h-8 rounded-full object-cover border border-[#D8CEBC] shrink-0"
+                />
+              ) : (
+                <div className="w-8 h-8 rounded-full bg-[#24473A]/10 text-[#24473A] flex items-center justify-center shrink-0">
+                  {currentUser.isAnonymous ? (
+                    <Eye className="w-4 h-4 text-[#7D5211]" />
+                  ) : (
+                    <User className="w-4 h-4" />
+                  )}
+                </div>
+              )}
+              <div className="min-w-0 leading-tight">
+                <p className="text-xs font-semibold text-[#1D221F] truncate">
+                  {currentUser.isAnonymous ? 'Visitante Anônimo' : currentUser.name}
+                </p>
+                <p className="text-[11px] text-[#767E78] truncate">
+                  {currentUser.isAnonymous
+                    ? 'Modo somente leitura (estantes compartilhadas)'
+                    : currentUser.email || (currentUser.provider === 'google' ? 'Conta Google' : 'Usuário cadastrado')}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#E5B8B4] bg-[#FDF5F4] hover:bg-[#F5DCDA] text-[#9A2E26] text-xs font-semibold transition-colors cursor-pointer shrink-0"
+              title="Encerrar sessão e voltar para o login"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Sair</span>
+            </button>
+          </div>
+        )}
+        {isReadOnly && (
+          <SharedShelvesBanner
+            summary={{
+              total: data.shelves.filter((s) => sharedShelfIds.includes(s.id)).length,
+              shelves: data.shelves
+                .filter((s) => sharedShelfIds.includes(s.id))
+                .map((s) => ({
+                  id: s.id,
+                  name: s.name,
+                  ownerId: 'shared',
+                })),
+            }}
+            currentUser={currentUser}
+            onOpenAuth={() => setAuthModalOpen(true)}
+          />
+        )}
         {activeTab === 'catalogo' && (
           <CatalogView
-            books={data.books}
-            shelves={data.shelves}
-            loans={data.loans}
+            books={visibleBooks}
+            shelves={visibleShelves}
+            loans={visibleLoans}
             onSelectBook={(b) => setSelectedBookId(b.id)}
             onLocateBook={handleLocateBook}
             onChangeReadStatus={handleChangeReadStatus}
@@ -695,9 +1166,9 @@ export function App() {
 
         {activeTab === 'estantes' && (
           <BookshelfMapView
-            shelves={data.shelves}
-            books={data.books}
-            loans={data.loans}
+            shelves={visibleShelves}
+            books={visibleBooks}
+            loans={visibleLoans}
             highlightedBookId={highlightedBookId}
             onClearHighlight={() => setHighlightedBookId(null)}
             onSelectBook={(b) => setSelectedBookId(b.id)}
@@ -705,14 +1176,25 @@ export function App() {
             onDeleteShelf={handleDeleteShelf}
             onReorganizeShelf={handleReorganizeShelf}
             onPrintShelfLabels={handlePrintShelfLabels}
+            canCreateShelf={canCreateShelf(currentUser)}
+            canManageShelf={(shelfId: string) =>
+              canManageShelf(currentUser, mergedShelfOwners[shelfId])
+            }
+            isAdmin={isAdminUser(currentUser)}
+            currentUserId={currentUser?.uid || ''}
+            currentUserName={currentUser?.name || 'Usuário'}
+            currentUserEmail={currentUser?.email || ''}
+            shelfOwners={mergedShelfOwners}
+            ownerProfiles={ownerProfiles}
+            availableOwners={availableOwners}
           />
         )}
 
         {activeTab === 'emprestimos' && (
           <LoansView
-            books={data.books}
-            shelves={data.shelves}
-            loans={data.loans}
+            books={visibleBooks}
+            shelves={visibleShelves}
+            loans={visibleLoans}
             onReturnLoan={handleReturnLoan}
             onExtendLoan={handleExtendLoan}
             onOpenNewLoan={() => {
@@ -726,8 +1208,8 @@ export function App() {
 
         {activeTab === 'etiquetas' && (
           <LabelsView
-            books={data.books}
-            shelves={data.shelves}
+            books={visibleBooks}
+            shelves={visibleShelves}
             preselectedBookIds={labelPreselectedBooks}
             preselectedShelfId={labelPreselectedShelf}
           />
@@ -829,6 +1311,42 @@ export function App() {
         totalShelves={data.shelves.length}
         totalLoans={data.loans.length}
         onClearAllData={handleClearAllData}
+        isAppInstalled={isAppAlreadyInstalled()}
+        onOpenInstallGuide={() => setInstallBannerOpen(true)}
+        userName={currentUser?.isAnonymous ? 'Visitante Anônimo' : currentUser?.name}
+        userEmail={currentUser?.email}
+        isAnonymous={Boolean(currentUser?.isAnonymous)}
+        sharedShelvesCount={sharedShelfIds.filter((id) => data.shelves.some((s) => s.id === id)).length}
+        userShelves={userShelvesForSettings}
+        onToggleShelfSharing={handleToggleShelfSharing}
+        onOpenAuth={() => setAuthModalOpen(true)}
+      />
+
+      <AuthModal
+        open={authModalOpen}
+        allowClose={Boolean(currentUser)}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthenticated={(user) => {
+          const normalizedUser: UserProfile =
+            !user.isAnonymous &&
+            user.email &&
+            user.email.trim().toLowerCase() === 'afesantos@hotmail.com'
+              ? { ...user, role: 'admin' }
+              : user;
+          setCurrentUser(normalizedUser);
+          setAuthModalOpen(false);
+          showToast(
+            user.isAnonymous
+              ? 'Modo anônimo ativado (somente estantes compartilhadas).'
+              : `Bem-vindo, ${user.name}!`
+          );
+        }}
+      />
+
+      <InstallAppBanner
+        delayMs={8000}
+        forceOpen={installBannerOpen}
+        onCloseForceOpen={() => setInstallBannerOpen(false)}
       />
 
       {/* Duplicate Book Confirmation Modal (USB Scanner) */}

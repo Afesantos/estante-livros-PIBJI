@@ -1,0 +1,100 @@
+export interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
+
+const INSTALLED_KEY = 'exlibris:app-installed';
+const DISMISS_KEY = 'exlibris:install-prompt-dismissed';
+
+type Listener = (prompt: BeforeInstallPromptEvent | null) => void;
+
+let deferredPrompt: BeforeInstallPromptEvent | null = null;
+const listeners = new Set<Listener>();
+let initialized = false;
+
+function notify() {
+  listeners.forEach((fn) => fn(deferredPrompt));
+}
+
+export function initPwaInstallListener(): void {
+  if (typeof window === 'undefined' || initialized) return;
+  initialized = true;
+
+  window.addEventListener('beforeinstallprompt', (e: Event) => {
+    e.preventDefault();
+    deferredPrompt = e as BeforeInstallPromptEvent;
+    notify();
+  });
+
+  window.addEventListener('appinstalled', () => {
+    try {
+      localStorage.setItem(INSTALLED_KEY, 'true');
+    } catch {
+      // ignora erro de storage
+    }
+    deferredPrompt = null;
+    notify();
+  });
+}
+
+export function getDeferredInstallPrompt(): BeforeInstallPromptEvent | null {
+  return deferredPrompt;
+}
+
+export function subscribeInstallPrompt(listener: Listener): () => void {
+  initPwaInstallListener();
+  listeners.add(listener);
+  listener(deferredPrompt);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function isAppAlreadyInstalled(): boolean {
+  if (typeof window === 'undefined') return false;
+  const standaloneMedia = window.matchMedia?.('(display-mode: standalone)').matches;
+  const iosStandalone = (window.navigator as { standalone?: boolean }).standalone === true;
+  let savedInstalled = false;
+  try {
+    savedInstalled = localStorage.getItem(INSTALLED_KEY) === 'true';
+  } catch {
+    savedInstalled = false;
+  }
+  return Boolean(standaloneMedia || iosStandalone || savedInstalled);
+}
+
+export function setInstallDismissed(dismissed: boolean): void {
+  try {
+    if (dismissed) {
+      localStorage.setItem(DISMISS_KEY, 'true');
+    } else {
+      localStorage.removeItem(DISMISS_KEY);
+    }
+  } catch {
+    // ignora
+  }
+}
+
+export function isInstallDismissed(): boolean {
+  try {
+    return localStorage.getItem(DISMISS_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export async function triggerNativeInstallPrompt(): Promise<'accepted' | 'dismissed' | 'unavailable'> {
+  if (!deferredPrompt) return 'unavailable';
+  await deferredPrompt.prompt();
+  const { outcome } = await deferredPrompt.userChoice;
+  if (outcome === 'accepted') {
+    try {
+      localStorage.setItem(INSTALLED_KEY, 'true');
+    } catch {
+      // ignora
+    }
+  }
+  deferredPrompt = null;
+  notify();
+  return outcome;
+}

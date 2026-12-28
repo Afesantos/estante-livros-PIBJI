@@ -12,11 +12,11 @@ O **Ex Libris** é um Progressive Web App (PWA) em **Português do Brasil (pt-BR
 ## 2. Stack Tecnológica e Bibliotecas
 - **Core:** React 18+, TypeScript, Vite
 - **Estilização:** Tailwind CSS
-- **Ícones:** `lucide-react`
+- **Ícones:** `lucide-react` + SVGs ilustrados realistas customizados para ações de câmera/capa
 - **Leitura de Código de Barras / QR:** `html5-qrcode`
 - **Geração de QR Code:** `qrcode`
 - **Geração de Código de Barras:** Componente `BarcodeDisplay` (ex: `jsbarcode` ou SVG EAN-13/Code128)
-- **OCR de Capa (opcional/integrado):** `tesseract.js`
+- **OCR de Capa (integrado):** `tesseract.js`
 - **APIs de Consulta ISBN (fallback em cascata):** BrasilAPI (CBL), Google Books API, Open Library API, Apple Books API.
 
 ---
@@ -24,9 +24,9 @@ O **Ex Libris** é um Progressive Web App (PWA) em **Português do Brasil (pt-BR
 ## 3. Design System (Identidade Visual Editorial)
 
 ### Paleta de Cores (Hexadecimais exatos)
-- **Fundo Principal / Papel:** `#FBF7F0` / `#F2EBE0`
-- **Superfícies / Cards / Modais:** `#FFFDF9`
-- **Bordas Suaves:** `#E2D9C9` e `#D8CEBC`
+- **Fundo Principal / Papel:** `#FBF7F0` / `#F2EBE0` (e `#FFFFFF` puro nos fluxos **Layout 4** de registro/resultados em tela cheia)
+- **Superfícies / Cards / Modais:** `#FFFDF9` (e `#FAFAFA` sutil com borda `#EAEAEA` nos botões de busca do Layout 4)
+- **Bordas Suaves:** `#E2D9C9`, `#D8CEBC` e `#EFECE6`
 - **Divisórias Internas:** `#EFE9DE`
 - **Texto Primário (Tinta):** `#1D221F`
 - **Texto Secundário:** `#4B534E`
@@ -114,7 +114,7 @@ export interface LoanRecord {
 ## 5. Estrutura de Diretórios
 ```text
 public/
-  └── scan-me.jpeg              # Imagem ilustrativa do scanner de câmera
+  └── scan-me.jpeg              # Imagem ilustrativa do scanner e tela de carregamento
 src/
   ├── components/
   │   ├── BarcodeScannerModal.tsx
@@ -132,7 +132,7 @@ src/
   ├── hooks/
   │   └── useUsbScanner.ts      # Validação isValidIsbn13
   ├── services/
-  │   ├── coverSearch.ts        # OCR na imagem recortada da capa
+  │   ├── coverSearch.ts        # OCR na imagem recortada da capa (tesseract.js)
   │   └── isbnLookup.ts         # Busca em cascata por ISBN
   └── utils/
       └── location.ts           # Formatação de códigos, datas, ordenação
@@ -166,30 +166,36 @@ src/
 
 ### 6.3 `BarcodeScannerModal.tsx` (Scanner de Código de Barras / ISBN)
 - **Integração com `html5-qrcode`:**
+  - Mantém o acionamento explícito por gesto direto do usuário (**Ativar câmera / Ler código**) para evitar bloqueios do navegador após limpar dados/permissões do app.
   - Lembra preferência de abertura automática (`ex_libris_camera_auto_start`) e `deviceId` da câmera traseira (`ex_libris_camera_device_id`) no `localStorage`.
   - Checa permissão via `navigator.permissions.query({ name: 'camera' })`.
-- **Área da Câmera (Inativa):**
-  - **Deve exibir `/scan-me.jpeg`** (usando `${import.meta.env.BASE_URL || './'}scan-me.jpeg`) como imagem de fundo (`object-cover`) com overlay escuro (`bg-[#1D221F]/70 backdrop-blur-[1px]`) para manter texto e botão **"Ler código"** / **"Ativar câmera"** legíveis.
-- **Regra Crítica de Câmera:**
-  - Ao iniciar qualquer busca em `handleSearchCode` (digitando, bipando USB, clicando em exemplo ou lendo pela câmera), **chamar `await stopCamera();` imediatamente antes da busca**.
-- **Livro Já Existente:**
-  - Se o ISBN já existir no acervo, exibir alerta com contagem de cópias e opções: *"Sim, acrescentar outra cópia"* ou *"Localizar na estante"*.
+- **Modo Câmera Ativa (Tela Cheia Escura):**
+  - Quando a câmera está ligada (`cameraActive`), o modal ocupa a tela inteira (`fixed inset-0 bg-[#1D221F]`), ocultando cabeçalho, campo de digitação e demais blocos.
+  - O botão **Parar câmera** fica isolado em uma barra fixa no rodapé escuro.
+- **Regra Crítica de Câmera (Antes da Busca):**
+  - Ao iniciar qualquer busca em `handleSearchCode` (digitando, bipando USB, clicando em exemplo ou lendo pela câmera), **chamar `await stopCamera();` imediatamente antes da consulta**.
+- **Tela Negra de Carregamento (`loading`):**
+  - Exibe overlay `fixed inset-0 z-[70] bg-black` ocupando toda a tela, com a imagem `scan-me.jpeg` (`${import.meta.env.BASE_URL || './'}scan-me.jpeg`) ao fundo, círculo girando (`Loader2` com `animate-spin`), mensagem **"Aguarde, buscando dados do livro..."** e o número do ISBN consultado.
+- **Livro Não Encontrado:**
+  - Exibe aviso com dois botões lado a lado: **Escanear novamente** (limpa o erro e reabre a câmera) e **Cadastrar manualmente**.
+- **Tela de Resultado (Tela Cheia):**
+  - Oculta botões de pesquisa quando há resultado.
+  - Foca e rola automaticamente para a **miniatura da capa**.
+  - Exibe todos os campos editáveis exigidos para cadastro e seleção de **Estante**, **Prateleira** e **Posição**.
 - **ISBNs de teste rápido:** `9788522031443` (O Pequeno Príncipe), `9788576653721` (O Alquimista), `9788535916430` (Mãos de cavalo).
 
-### 6.4 `BookFormModal.tsx` (Cadastro / Edição de Livro)
-- **Busca por ISBN:** Input com botão "Preencher", links rápidos para "Usar câmera", "Foto da capa (ISBN)" (`CoverIsbnScannerButton`) e "Gerar código interno".
-  - Valida ISBN-13 com `isValidIsbn13`.
-  - Exibe prévia do código de barras com `BarcodeDisplay`.
-- **Bloco "Livro Pesquisado via ISBN":**
-  - **NÃO usar `scan-me.jpeg` aqui.**
-  - Exibir a **capa real do livro (`coverUrl`)** se existir; caso contrário, exibir placeholder retangular com `backgroundColor: spineColor` e ícone `BookOpen` com legenda *"Sem capa"*.
-- **Localização e Exemplares:**
-  - Lembra a última estante usada (`ex_libris_last_shelf_id`).
-  - Permite criar nova estante rapidamente inline (`+ Nova estante`).
-  - Campo **Exemplares** (1–50) para cadastrar cópias em sequência automaticamente.
-  - Alerta caso a posição já esteja ocupada por outro livro, com botão *"Usar próxima livre"*.
-- **Capa:** Permite informar URL ou tirar foto via `CameraCaptureModal` seguido de recorte em `ImageCropModal`.
-- **Foco automático:** Após abrir ou buscar ISBN, desfocar o input de ISBN e focar no botão **"Adicionar à estante"**.
+### 6.4 `BookFormModal.tsx` (Cadastro / Edição de Livro — Layout 4)
+- **Visual Tela Cheia (Layout 4):**
+  - Fundo **branco puro (`#FFFFFF`)** ocupando a tela inteira (`fixed inset-0`), cabeçalho e rodapé fixos.
+  - **Fluxo Progressivo:** Ao abrir um novo cadastro (`showDetails === false`), exibe **apenas as opções de busca**:
+    1. **Usar câmera** (card discreto com ícone SVG realista de câmera/smartphone lendo código de barras + subtítulo *"Aponte para o código de barras na contracapa"*).
+    2. **Tirar Foto da Capa** (via `CoverIsbnScannerButton` aceitando `children` com ícone SVG realista de livro capa dura + subtítulo *"Fotografe a capa do livro para buscar os dados"*).
+    3. Campo **Código de Barras do Livro** com botão **Preencher**, link **Gerar código interno** e opção discreta **Não encontrou o ISBN? Preencher manualmente**.
+  - **Rodapé Fixo Limpo:** Contém **apenas o botão Cancelar** centralizado.
+- **Etapa de Resultado (`showDetails === true`):**
+  - Revelada apenas após busca de ISBN, foto da capa, edição ou preenchimento manual.
+  - Exibe a capa real do livro (`coverUrl`) ou placeholder com `spineColor` (**nunca** usar `scan-me.jpeg` aqui).
+  - Contém todos os campos de cadastro, seleção de estante/prateleira/posição, campo **Exemplares** (1–50) e o botão **Adicionar à estante** junto aos dados do livro.
 - **Regra mobile obrigatória:** Corpo com `overflow-x-hidden`, linha do ISBN com `flex-col sm:flex-row` e input com `min-w-0`.
 
 ### 6.5 `CameraCaptureModal.tsx` e `ImageCropModal.tsx`
@@ -197,11 +203,12 @@ src/
 - **`ImageCropModal`:** Recorte por arraste direto (Pointer Events, funciona com dedo e mouse) nas 4 bordas (`top`, `right`, `bottom`, `left`), com limite mínimo de `10%`, botão "Restaurar" e exportação em `canvas.toDataURL('image/jpeg', 0.9)`.
 
 ### 6.6 `CoverIsbnScannerButton.tsx`
-- Fluxo em 4 passos:
-  1. Seleciona/tira foto da capa ou contracapa.
-  2. Abre `ImageCropModal` para isolar o ISBN ou título.
-  3. Executa OCR via `searchBookByCoverImage` com modal de barra de progresso.
-  4. Se houver 1 resultado exato por ISBN, preenche direto; se houver múltiplos, exibe lista para seleção.
+- **Suporte a `children`:** Permite renderizar o layout customizado do botão **Tirar Foto da Capa** (ícone realista + título + subtítulo) vindo do `BookFormModal.tsx`.
+- **Fluxo em 4 passos:**
+  1. Abre diretamente o **`CameraCaptureModal`** em tela cheia para fotografar a capa/contracapa.
+  2. Abre o `ImageCropModal` para isolar o ISBN ou título.
+  3. Executa OCR via `searchBookByCoverImage` (`tesseract.js`) com modal de barra de progresso.
+  4. Se houver 1 resultado exato por ISBN, preenche direto; se houver múltiplos, exibe lista para seleção (com botão **Tirar outra foto** reabrindo o `CameraCaptureModal`).
 
 ### 6.7 `LoansView.tsx` e `LendModal.tsx`
 - **KPIs:** Emprestados agora, Atrasados, Vencem em até 3d, Devolvidos.
@@ -224,10 +231,10 @@ src/
 
 ---
 
-## 7. Checklist Obrigatório de Responsividade Mobile
-Todos os modais e formulários devem seguir estas regras para evitar estouro horizontal no Android/iOS:
-1. Container do modal: `w-full max-w-* max-h-[92vh] flex flex-col overflow-hidden`.
+## 7. Checklist Obrigatório de Responsividade Mobile e Deploy
+1. Container do modal: `w-full max-w-* max-h-[92vh] flex flex-col overflow-hidden` (ou `fixed inset-0` nos fluxos tela cheia).
 2. Corpo rolável: `overflow-y-auto overflow-x-hidden flex-1`.
 3. Toda linha `flex` que contenha `<input className="flex-1">` deve ter **`min-w-0`** no input e usar `flex-col sm:flex-row` quando houver botão ao lado.
 4. Paletas de botões/cores e chips de filtro devem usar `flex-wrap` ou `overflow-x-auto`.
 5. Caminhos de imagens em `public/` devem usar `${import.meta.env.BASE_URL || './'}nome-do-arquivo.ext` para compatibilidade com subdiretórios (ex: GitHub Pages).
+6. Confirmar que `tesseract.js` está listado nas dependências do `package.json` e `package-lock.json` antes do deploy no GitHub Pages.

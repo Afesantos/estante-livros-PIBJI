@@ -5,6 +5,7 @@ import {
   ArrowUpRight,
   Pencil,
   Trash2,
+  Maximize2,
   Tag,
   HandHeart,
   RotateCcw,
@@ -36,8 +37,9 @@ import {
   isLoanOverdue,
 } from '../utils/location';
 import { compressCoverImage } from '../utils/image';
-import { IsbnLookupResult, searchBooksByQuery } from '../services/isbnLookup';
+import { IsbnLookupResult } from '../services/isbnLookup';
 import { BookCover } from './BookCover';
+import { ImageCropModal } from './ImageCropModal';
 import { BarcodeDisplay } from './BarcodeDisplay';
 import { QrCodeDisplay } from './QrCodeDisplay';
 
@@ -85,6 +87,8 @@ export const BookDetailDrawer: React.FC<BookDetailDrawerProps> = ({
   const [coverUrlDraft, setCoverUrlDraft] = useState('');
   const [coverSaving, setCoverSaving] = useState(false);
   const [coverError, setCoverError] = useState<string | null>(null);
+  const [pendingCoverCropSrc, setPendingCoverCropSrc] = useState<string | null>(null);
+  const [coverFullscreenOpen, setCoverFullscreenOpen] = useState(false);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -101,6 +105,8 @@ export const BookDetailDrawer: React.FC<BookDetailDrawerProps> = ({
     setConfirmDelete(false);
     setCoverMenuOpen(false);
     setCoverError(null);
+    setPendingCoverCropSrc(null);
+    setCoverFullscreenOpen(false);
     setIssuePanelOpen(false);
     setSearchResults([]);
     setSearchAttempted(false);
@@ -138,17 +144,17 @@ export const BookDetailDrawer: React.FC<BookDetailDrawerProps> = ({
     e.target.value = '';
     if (!file) return;
 
-    setCoverSaving(true);
     setCoverError(null);
-    try {
-      const compressed = await compressCoverImage(file);
-      onUpdateBook(book.id, { coverUrl: compressed }, 'Foto da capa atualizada!');
-      setCoverMenuOpen(false);
-    } catch (err) {
-      setCoverError(err instanceof Error ? err.message : 'Erro ao processar a foto da capa.');
-    } finally {
-      setCoverSaving(false);
-    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setPendingCoverCropSrc(reader.result);
+      }
+    };
+    reader.onerror = () => {
+      setCoverError('Erro ao carregar a imagem selecionada.');
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleApplyCoverUrl = () => {
@@ -176,22 +182,6 @@ export const BookDetailDrawer: React.FC<BookDetailDrawerProps> = ({
     setSelectedIssues((prev) =>
       prev.includes(label) ? prev.filter((item) => item !== label) : [...prev, label]
     );
-  };
-
-  const handleSearchCorrectData = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    const q = searchQuery.trim();
-    if (!q) return;
-    setSearching(true);
-    setSearchAttempted(true);
-    try {
-      const found = await searchBooksByQuery(q);
-      setSearchResults(found);
-    } catch {
-      setSearchResults([]);
-    } finally {
-      setSearching(false);
-    }
   };
 
   const handleApplyCandidate = (
@@ -445,28 +435,17 @@ export const BookDetailDrawer: React.FC<BookDetailDrawerProps> = ({
                 </button>
               </div>
 
-              <div className="space-y-1.5">
-                <label className="text-[11px] text-[#767E78] flex items-center gap-1">
-                  <Link2 className="w-3 h-3" />
-                  Ou cole a URL da imagem da capa:
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="url"
-                    value={coverUrlDraft}
-                    onChange={(e) => setCoverUrlDraft(e.target.value)}
-                    placeholder="https://..."
-                    className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-[#D8CEBC] bg-white text-xs focus:outline-none focus:ring-2 focus:ring-[#24473A]/30"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleApplyCoverUrl}
-                    className="px-3 py-1.5 rounded-lg bg-[#B85C38] hover:bg-[#97482A] text-white text-xs font-medium shrink-0 cursor-pointer"
-                  >
-                    Aplicar
-                  </button>
-                </div>
-              </div>
+              {book.coverUrl && (
+                <button
+                  type="button"
+                  onClick={() => setCoverFullscreenOpen(true)}
+                  disabled={coverSaving}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] disabled:opacity-50 text-[#1D221F] text-xs font-medium cursor-pointer"
+                >
+                  <Maximize2 className="w-3.5 h-3.5 text-[#24473A]" />
+                  Ampliar foto em tela cheia
+                </button>
+              )}
 
               {coverError && (
                 <p className="text-[11px] text-[#9A2E26] flex items-center gap-1">
@@ -475,31 +454,18 @@ export const BookDetailDrawer: React.FC<BookDetailDrawerProps> = ({
                 </p>
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#E2D9C9]">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCoverMenuOpen(false);
-                    setSearchQuery([book.title, book.author].filter(Boolean).join(' ').trim());
-                    setSelectedIssues(['Foto da capa']);
-                    setIssuePanelOpen(true);
-                  }}
-                  className="text-[11px] font-medium text-[#24473A] hover:underline inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <Search className="w-3 h-3" />
-                  Buscar capa/dados online
-                </button>
                 {book.coverUrl && (
-                  <button
-                    type="button"
-                    onClick={handleRemoveCover}
-                    className="text-[11px] font-medium text-[#9A2E26] hover:underline inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <ImageOff className="w-3 h-3" />
-                    Remover foto
-                  </button>
+                  <div className="flex items-center justify-end pt-1 border-t border-[#E2D9C9]">
+                    <button
+                      type="button"
+                      onClick={handleRemoveCover}
+                      className="text-[11px] font-medium text-[#9A2E26] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <ImageOff className="w-3 h-3" />
+                      Remover foto
+                    </button>
+                  </div>
                 )}
-              </div>
             </div>
           )}
 
@@ -770,17 +736,28 @@ export const BookDetailDrawer: React.FC<BookDetailDrawerProps> = ({
                   Dados errados
                 </button>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onEdit(book);
-                }}
-                className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-lg bg-[#1D221F] hover:bg-[#313834] text-white text-xs font-medium transition-colors cursor-pointer"
-              >
-                <Pencil className="w-3.5 h-3.5" />
-                Editar livro
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] text-[#1D221F] text-xs font-medium transition-colors cursor-pointer"
+                  aria-label="Fechar"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  Fechar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onEdit(book);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-lg bg-[#1D221F] hover:bg-[#313834] text-white text-xs font-medium transition-colors cursor-pointer"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  Editar livro
+                </button>
+              </div>
             </>
           )}
         </div>
@@ -909,108 +886,6 @@ export const BookDetailDrawer: React.FC<BookDetailDrawerProps> = ({
                   </div>
                 </div>
 
-                {/* Search correct book online by title/author */}
-                <form onSubmit={handleSearchCorrectData} className="space-y-2.5">
-                  <label className="text-xs font-semibold text-[#1D221F] block">
-                    Buscar livro correto por título ou autor
-                  </label>
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Digite o título e/ou autor da capa..."
-                      className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-[#D8CEBC] bg-white text-xs focus:outline-none focus:ring-2 focus:ring-[#24473A]/30"
-                    />
-                    <button
-                      type="submit"
-                      disabled={searching || !searchQuery.trim()}
-                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#24473A] hover:bg-[#1B362C] disabled:opacity-50 text-white text-xs font-medium cursor-pointer shrink-0"
-                    >
-                      {searching ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Search className="w-3.5 h-3.5" />
-                      )}
-                      {searching ? 'Buscando...' : 'Buscar dados'}
-                    </button>
-                  </div>
-                </form>
-
-                {/* Results list */}
-                {searchResults.length > 0 && (
-                  <div className="space-y-2">
-                    <p className="text-[11px] font-medium text-[#767E78]">
-                      Escolha o livro correto para atualizar:
-                    </p>
-                    {searchResults.map((cand, idx) => (
-                      <div
-                        key={`${cand.title}-${cand.author}-${idx}`}
-                        className="rounded-xl border border-[#E2D9C9] bg-white p-2.5 flex items-start gap-3"
-                      >
-                        <div className="w-11 shrink-0">
-                          <BookCover
-                            size="sm"
-                            book={{
-                              title: cand.title,
-                              author: cand.author,
-                              coverUrl: cand.coverUrl,
-                              spineColor: '#24473A',
-                              genre: cand.genre || 'Geral',
-                              year: cand.year,
-                            }}
-                          />
-                        </div>
-                        <div className="flex-1 min-w-0 space-y-1">
-                          <p className="font-display text-xs font-semibold text-[#1D221F] line-clamp-2">
-                            {cand.title}
-                          </p>
-                          <p className="text-[11px] text-[#4B534E] truncate">
-                            {cand.author || 'Autor não informado'}
-                          </p>
-                          <p className="text-[10px] text-[#767E78]">
-                            {cand.source}
-                            {cand.year ? ` • ${cand.year}` : ''}
-                            {cand.publisher ? ` • ${cand.publisher}` : ''}
-                          </p>
-                          <div className="flex flex-wrap gap-1.5 pt-1">
-                            <button
-                              type="button"
-                              onClick={() => handleApplyCandidate(cand, 'tudo')}
-                              className="px-2 py-1 rounded-md bg-[#B85C38] hover:bg-[#97482A] text-white text-[10px] font-semibold cursor-pointer"
-                            >
-                              Usar tudo
-                            </button>
-                            {cand.coverUrl && (
-                              <button
-                                type="button"
-                                onClick={() => handleApplyCandidate(cand, 'capa')}
-                                className="px-2 py-1 rounded-md bg-[#E3ECE7] hover:bg-[#D1E0D8] text-[#1E4636] text-[10px] font-medium cursor-pointer"
-                              >
-                                Só capa
-                              </button>
-                            )}
-                            {cand.author && (
-                              <button
-                                type="button"
-                                onClick={() => handleApplyCandidate(cand, 'autor')}
-                                className="px-2 py-1 rounded-md bg-[#EFE9DE] hover:bg-[#E2D9C9] text-[#4B534E] text-[10px] font-medium cursor-pointer"
-                              >
-                                Só autor
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {searchAttempted && !searching && searchResults.length === 0 && (
-                  <p className="text-xs text-[#7D5211] bg-[#F7EFE0] border border-[#E5C9A8] rounded-lg px-3 py-2">
-                    Nenhum livro encontrado para “{searchQuery}”. Tente simplificar o título ou editar manualmente.
-                  </p>
-                )}
               </div>
 
               <div className="px-4 sm:px-5 py-3 border-t border-[#E2D9C9] bg-[#FBF7F0] flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2 shrink-0">
@@ -1047,6 +922,37 @@ export const BookDetailDrawer: React.FC<BookDetailDrawerProps> = ({
           </div>
         )}
       </aside>
+
+      {coverFullscreenOpen && book.coverUrl && (
+        <div className="fixed inset-0 z-[95] bg-black/95 flex items-center justify-center p-4 no-print">
+          <button
+            type="button"
+            onClick={() => setCoverFullscreenOpen(false)}
+            aria-label="Fechar tela cheia"
+            className="absolute top-4 right-4 z-10 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-semibold cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+            Fechar
+          </button>
+          <img
+            src={book.coverUrl}
+            alt={book.title}
+            className="max-w-full max-h-full object-contain rounded-lg shadow-2xl"
+          />
+        </div>
+      )}
+
+      <ImageCropModal
+        open={Boolean(pendingCoverCropSrc)}
+        imageSrc={pendingCoverCropSrc}
+        title="Cortar foto da capa"
+        onCancel={() => setPendingCoverCropSrc(null)}
+        onConfirm={(croppedDataUrl) => {
+          onUpdateBook(book.id, { coverUrl: croppedDataUrl }, 'Foto da capa atualizada!');
+          setPendingCoverCropSrc(null);
+          setCoverMenuOpen(false);
+        }}
+      />
     </div>
   );
 };

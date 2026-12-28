@@ -1,0 +1,130 @@
+import { initializeApp, getApps } from 'firebase/app';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut as firebaseSignOut,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  updateProfile,
+  sendPasswordResetEmail,
+} from 'firebase/auth';
+
+export interface GoogleAuthUser {
+  uid: string;
+  displayName: string | null;
+  email: string | null;
+  photoURL: string | null;
+}
+
+const firebaseConfig = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '',
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || '',
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || '',
+};
+
+/**
+ * Verifica se as variáveis de ambiente do Firebase estão preenchidas.
+ */
+export function isFirebaseConfigured(): boolean {
+  return Boolean(
+    firebaseConfig.apiKey &&
+      firebaseConfig.authDomain &&
+      firebaseConfig.projectId &&
+      firebaseConfig.appId
+  );
+}
+
+function getFirebaseAuthInstance() {
+  if (!isFirebaseConfigured()) {
+    throw new Error(
+      'Firebase não configurado. Defina VITE_FIREBASE_API_KEY, VITE_FIREBASE_AUTH_DOMAIN, VITE_FIREBASE_PROJECT_ID e VITE_FIREBASE_APP_ID no arquivo .env.'
+    );
+  }
+  const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
+  return getAuth(app);
+}
+
+/**
+ * Abre o popup de login do Google e retorna nome, e-mail e foto de perfil.
+ */
+export async function signInWithGoogle(): Promise<GoogleAuthUser> {
+  const auth = getFirebaseAuthInstance();
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+
+  const result = await signInWithPopup(auth, provider);
+  const user = result.user;
+
+  return {
+    uid: user.uid,
+    displayName: user.displayName,
+    email: user.email,
+    photoURL: user.photoURL,
+  };
+}
+
+/**
+ * Cadastra usuário com e-mail e senha no Firebase Auth e atualiza o nome de exibição.
+ */
+export async function signUpWithEmailPassword(payload: {
+  name: string;
+  email: string;
+  password: string;
+}): Promise<GoogleAuthUser> {
+  const auth = getFirebaseAuthInstance();
+  const cred = await createUserWithEmailAndPassword(
+    auth,
+    payload.email.trim().toLowerCase(),
+    payload.password
+  );
+  if (payload.name.trim()) {
+    await updateProfile(cred.user, { displayName: payload.name.trim() });
+  }
+  return {
+    uid: cred.user.uid,
+    displayName: cred.user.displayName || payload.name.trim(),
+    email: cred.user.email,
+    photoURL: cred.user.photoURL,
+  };
+}
+
+/**
+ * Faz login com e-mail e senha no Firebase Auth.
+ */
+export async function signInWithEmailPassword(
+  email: string,
+  password: string
+): Promise<GoogleAuthUser> {
+  const auth = getFirebaseAuthInstance();
+  const cred = await signInWithEmailAndPassword(
+    auth,
+    email.trim().toLowerCase(),
+    password
+  );
+  return {
+    uid: cred.user.uid,
+    displayName: cred.user.displayName,
+    email: cred.user.email,
+    photoURL: cred.user.photoURL,
+  };
+}
+
+/**
+ * Envia o e-mail de redefinição de senha para o endereço cadastrado via Firebase Auth.
+ */
+export async function sendPasswordResetToEmail(email: string): Promise<void> {
+  const auth = getFirebaseAuthInstance();
+  auth.languageCode = 'pt';
+  await sendPasswordResetEmail(auth, email.trim().toLowerCase());
+}
+
+/**
+ * Encerra a sessão ativa do Firebase Auth (caso exista).
+ */
+export async function signOutFromFirebase(): Promise<void> {
+  if (!isFirebaseConfigured()) return;
+  const auth = getFirebaseAuthInstance();
+  await firebaseSignOut(auth);
+}

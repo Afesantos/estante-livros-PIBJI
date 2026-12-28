@@ -31,6 +31,8 @@ interface LoansViewProps {
   onOpenNewLoan: () => void;
   onSelectBook: (book: Book) => void;
   onLocateBook: (book: Book) => void;
+  canManageBook?: (bookId: string) => boolean;
+  canCreateAnyLoan?: boolean;
 }
 
 export const LoansView: React.FC<LoansViewProps> = ({
@@ -42,6 +44,8 @@ export const LoansView: React.FC<LoansViewProps> = ({
   onOpenNewLoan,
   onSelectBook,
   onLocateBook,
+  canManageBook,
+  canCreateAnyLoan = true,
 }) => {
   const [subTab, setSubTab] = useState<'ativos' | 'historico'>('ativos');
   const [search, setSearch] = useState('');
@@ -186,8 +190,14 @@ export const LoansView: React.FC<LoansViewProps> = ({
           </div>
           <button
             type="button"
+            disabled={!canCreateAnyLoan}
             onClick={onOpenNewLoan}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#B85C38] hover:bg-[#97482A] text-white text-xs font-medium shrink-0 cursor-pointer"
+            title={
+              !canCreateAnyLoan
+                ? 'Somente o proprietário da estante ou o Administrador pode registrar empréstimos'
+                : 'Registrar novo empréstimo'
+            }
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#B85C38] hover:bg-[#97482A] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-medium shrink-0 cursor-pointer"
           >
             <HandHeart className="w-3.5 h-3.5" />
             Novo empréstimo
@@ -311,27 +321,41 @@ export const LoansView: React.FC<LoansViewProps> = ({
                   </div>
                 </div>
 
-                {!loan.returnedAt && (
-                  <div className="flex flex-wrap items-center gap-2 shrink-0 self-stretch sm:self-end md:self-center">
-                    <button
-                      type="button"
-                      onClick={() => onExtendLoan(loan.id, 7)}
-                      className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] text-xs font-medium text-[#4B534E] cursor-pointer"
-                      title="Adicionar 7 dias ao prazo"
-                    >
-                      <CalendarPlus className="w-3.5 h-3.5" />
-                      +7 dias
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onReturnLoan(loan.id)}
-                      className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#24473A] hover:bg-[#1B362C] text-white text-xs font-medium cursor-pointer"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      Registrar devolução
-                    </button>
-                  </div>
-                )}
+                {!loan.returnedAt && (() => {
+                  const canManage = canManageBook ? canManageBook(loan.bookId) : true;
+                  return (
+                    <div className="flex flex-wrap items-center gap-2 shrink-0 self-stretch sm:self-end md:self-center">
+                      <button
+                        type="button"
+                        disabled={!canManage}
+                        onClick={() => onExtendLoan(loan.id, 7)}
+                        className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] disabled:opacity-45 disabled:cursor-not-allowed text-xs font-medium text-[#4B534E] cursor-pointer"
+                        title={
+                          canManage
+                            ? 'Adicionar 7 dias ao prazo'
+                            : 'Somente o proprietário da estante ou o Administrador pode prorrogar'
+                        }
+                      >
+                        <CalendarPlus className="w-3.5 h-3.5" />
+                        +7 dias
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!canManage}
+                        onClick={() => onReturnLoan(loan.id)}
+                        className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#24473A] hover:bg-[#1B362C] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-medium cursor-pointer"
+                        title={
+                          canManage
+                            ? 'Registrar devolução deste livro'
+                            : 'Somente o proprietário da estante ou o Administrador pode registrar devolução'
+                        }
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        Registrar devolução
+                      </button>
+                    </div>
+                  );
+                })()}
               </div>
             );
           })}

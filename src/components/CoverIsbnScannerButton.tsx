@@ -3,16 +3,19 @@ import { Camera, Loader2, Search, X, AlertCircle, BookOpen } from 'lucide-react'
 import { IsbnLookupResult } from '../services/isbnLookup';
 import { CoverSearchProgress, searchBookByCoverImage } from '../services/coverSearch';
 import { ImageCropModal } from './ImageCropModal';
+import { CameraCaptureModal } from './CameraCaptureModal';
 
 interface CoverIsbnScannerButtonProps {
   onSelectResult: (result: IsbnLookupResult) => void;
   label?: string;
   className?: string;
+  children?: React.ReactNode;
 }
 
 /**
  * Fluxo completo para buscar dados/ISBN a partir da foto da capa ou contracapa:
- * 1) Tira a foto (ou escolhe da galeria).
+ * 1) Abre a câmera em tela cheia (CameraCaptureModal) para tirar a foto.
+ *    (Também mantém um fallback de input de arquivo oculto caso necessário.)
  * 2) Abre o ImageCropModal para ajustar largura/comprimento arrastando as bordas.
  * 3) Escaneia a imagem com OCR (Tesseract.js), prioriza ISBN detectado e faz a busca.
  * 4) Se houver 1 resultado exato por ISBN, já devolve direto; se houver vários, exibe para escolher.
@@ -21,14 +24,23 @@ export const CoverIsbnScannerButton: React.FC<CoverIsbnScannerButtonProps> = ({
   onSelectResult,
   label = 'Buscar pela capa',
   className = '',
+  children,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [pendingCropSrc, setPendingCropSrc] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [progress, setProgress] = useState<CoverSearchProgress | null>(null);
   const [results, setResults] = useState<IsbnLookupResult[] | null>(null);
   const [detectedInfo, setDetectedInfo] = useState<{ isbn: string | null; query: string } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const handleOpenCapture = () => {
+    setErrorMsg(null);
+    setResults(null);
+    setDetectedInfo(null);
+    setCameraOpen(true);
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -92,19 +104,25 @@ export const CoverIsbnScannerButton: React.FC<CoverIsbnScannerButtonProps> = ({
     <>
       <button
         type="button"
-        onClick={() => fileInputRef.current?.click()}
+        onClick={handleOpenCapture}
         disabled={scanning}
         className={
           className ||
           'inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] text-[#1D221F] text-xs font-medium whitespace-nowrap transition-colors cursor-pointer disabled:opacity-60'
         }
       >
-        {scanning ? (
-          <Loader2 className="w-3.5 h-3.5 animate-spin text-[#B85C38] shrink-0" />
+        {children ? (
+          children
         ) : (
-          <Camera className="w-3.5 h-3.5 text-[#B85C38] shrink-0" />
+          <>
+            {scanning ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#B85C38] shrink-0" />
+            ) : (
+              <Camera className="w-3.5 h-3.5 text-[#B85C38] shrink-0" />
+            )}
+            <span>{scanning ? 'Lendo...' : label}</span>
+          </>
         )}
-        <span>{scanning ? 'Lendo...' : label}</span>
       </button>
 
       <input
@@ -114,6 +132,15 @@ export const CoverIsbnScannerButton: React.FC<CoverIsbnScannerButtonProps> = ({
         capture="environment"
         onChange={handleFileChange}
         className="hidden"
+      />
+
+      <CameraCaptureModal
+        open={cameraOpen}
+        onClose={() => setCameraOpen(false)}
+        onCapture={(dataUrl) => {
+          setCameraOpen(false);
+          setPendingCropSrc(dataUrl);
+        }}
       />
 
       <ImageCropModal
@@ -235,7 +262,7 @@ export const CoverIsbnScannerButton: React.FC<CoverIsbnScannerButtonProps> = ({
                 type="button"
                 onClick={() => {
                   closeResultsModal();
-                  fileInputRef.current?.click();
+                  handleOpenCapture();
                 }}
                 className="px-3.5 py-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] text-[#1D221F] text-xs font-medium cursor-pointer"
               >

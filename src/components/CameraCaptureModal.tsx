@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Camera, X, RefreshCw, AlertCircle, Upload } from 'lucide-react';
+import { Camera, X, AlertCircle } from 'lucide-react';
 
 interface CameraCaptureModalProps {
   open: boolean;
@@ -9,8 +9,7 @@ interface CameraCaptureModalProps {
 }
 
 /**
- * Abre a câmera do dispositivo diretamente (getUserMedia) para tirar foto da capa.
- * Caso o navegador não permita ou não tenha câmera, oferece fallback para escolher arquivo.
+ * Abre a câmera do dispositivo diretamente (getUserMedia) em tela cheia para tirar foto da capa.
  */
 export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
   open,
@@ -20,10 +19,8 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const fileFallbackRef = useRef<HTMLInputElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
-  const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
 
@@ -50,16 +47,16 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
       stopStream();
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        setError('Câmera não suportada neste navegador. Use a opção de escolher imagem.');
+        setError('Câmera não suportada neste navegador.');
         return;
       }
 
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
           video: {
-            facingMode: { ideal: facingMode },
+            facingMode: { ideal: 'environment' },
             width: { ideal: 1280 },
-            height: { ideal: 1920 },
+            height: { ideal: 720 },
           },
           audio: false,
         });
@@ -67,6 +64,19 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
         if (cancelled) {
           stream.getTracks().forEach((t) => t.stop());
           return;
+        }
+
+        // Tenta aplicar o menor zoom disponível na lente para capturar a capa inteira sem ficar muito perto
+        try {
+          const [videoTrack] = stream.getVideoTracks();
+          const caps = videoTrack?.getCapabilities?.() as { zoom?: { min?: number; max?: number } } | undefined;
+          if (caps?.zoom && typeof caps.zoom.min === 'number') {
+            await videoTrack.applyConstraints({
+              advanced: [{ zoom: caps.zoom.min } as MediaTrackConstraintSet],
+            });
+          }
+        } catch {
+          // Navegador não suporta controle manual de zoom; segue com enquadramento padrão
         }
 
         streamRef.current = stream;
@@ -77,7 +87,7 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
         }
       } catch {
         if (!cancelled) {
-          setError('Não foi possível acessar a câmera. Verifique as permissões ou escolha uma imagem.');
+          setError('Não foi possível acessar a câmera. Verifique as permissões do navegador.');
         }
       }
     };
@@ -88,7 +98,7 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
       cancelled = true;
       stopStream();
     };
-  }, [open, facingMode]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -108,108 +118,61 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
     onCapture(dataUrl);
   };
 
-  const handleFallbackFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        stopStream();
-        onCapture(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
-  };
-
   return (
-    <div className="fixed inset-0 z-[65] flex items-center justify-center bg-[#1D221F]/85 backdrop-blur-[2px] p-3 no-print">
-      <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-2xl shadow-2xl w-full max-w-md max-h-[92vh] flex flex-col overflow-hidden">
-        <div className="px-4 py-3 border-b border-[#E2D9C9] bg-[#FBF7F0] flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <Camera className="w-4 h-4 text-[#B85C38] shrink-0" />
-            <h2 className="font-display text-base font-semibold text-[#1D221F] truncate">
-              {title}
-            </h2>
+    <div className="fixed inset-0 z-[65] flex items-center justify-center bg-black/95 p-2 no-print">
+      <div className="w-[96vw] max-w-[96vw] max-h-[92dvh] h-auto flex-1 flex flex-col bg-black rounded-2xl overflow-hidden border border-white/10 shadow-2xl">
+      {/* Cabeçalho superior discreto em tela cheia */}
+      <div className="shrink-0 px-4 py-3 bg-black/80 border-b border-white/10 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <Camera className="w-4 h-4 text-[#E5A992] shrink-0" />
+          <h2 className="font-display text-base font-semibold text-white truncate">
+            {title}
+          </h2>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            stopStream();
+            onClose();
+          }}
+          className="p-2 rounded-full hover:bg-white/15 text-white cursor-pointer shrink-0 transition-colors"
+          aria-label="Fechar câmera"
+        >
+          <X className="w-5 h-5" />
+        </button>
+      </div>
+
+      {/* Área da câmera em largura total e tela cheia */}
+      <div className="relative w-full flex-1 bg-black flex items-center justify-center overflow-hidden min-h-[220px] max-h-[68dvh]">
+        {error ? (
+          <div className="p-6 text-center space-y-3 text-white max-w-sm">
+            <AlertCircle className="w-8 h-8 text-[#E5A992] mx-auto" />
+            <p className="text-sm leading-relaxed">{error}</p>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              stopStream();
-              onClose();
-            }}
-            className="p-1.5 rounded-lg hover:bg-[#EFE9DE] text-[#4B534E] cursor-pointer shrink-0"
-            aria-label="Fechar câmera"
-          >
-            <X className="w-4 h-4" />
-          </button>
+        ) : (
+          <video
+            ref={videoRef}
+            playsInline
+            muted
+            autoPlay
+            className="w-full h-full object-contain"
+          />
+        )}
+        <canvas ref={canvasRef} className="hidden" />
+      </div>
+
+      {/* Rodapé limpo apenas com o botão de capturar foto */}
+      <div className="shrink-0 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-black/95 border-t border-white/10 flex items-center justify-center">
+        <button
+          type="button"
+          onClick={handleTakePhoto}
+          disabled={!ready || Boolean(error)}
+          className="w-full max-w-xs inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-[#B85C38] hover:bg-[#97482A] text-white text-sm font-semibold cursor-pointer disabled:opacity-50 transition-colors shadow-sm"
+        >
+          <Camera className="w-5 h-5" />
+          Capturar foto
+        </button>
         </div>
-
-        <div className="relative bg-black flex items-center justify-center min-h-[300px] max-h-[60vh] overflow-hidden">
-          {error ? (
-            <div className="p-6 text-center space-y-3 text-white">
-              <AlertCircle className="w-8 h-8 text-[#E5A992] mx-auto" />
-              <p className="text-xs leading-relaxed">{error}</p>
-              <button
-                type="button"
-                onClick={() => fileFallbackRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white text-[#1D221F] text-xs font-semibold cursor-pointer"
-              >
-                <Upload className="w-3.5 h-3.5" />
-                Escolher imagem
-              </button>
-            </div>
-          ) : (
-            <video
-              ref={videoRef}
-              playsInline
-              muted
-              autoPlay
-              className="w-full h-full object-contain max-h-[60vh]"
-            />
-          )}
-          <canvas ref={canvasRef} className="hidden" />
-        </div>
-
-        <div className="px-4 py-3 border-t border-[#E2D9C9] bg-[#FBF7F0] flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => setFacingMode((m) => (m === 'environment' ? 'user' : 'environment'))}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] text-[#4B534E] text-xs font-medium cursor-pointer"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            Virar
-          </button>
-
-          <button
-            type="button"
-            onClick={handleTakePhoto}
-            disabled={!ready || Boolean(error)}
-            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#B85C38] hover:bg-[#97482A] text-white text-xs font-semibold cursor-pointer disabled:opacity-50 shadow-xs"
-          >
-            <Camera className="w-4 h-4" />
-            Capturar foto
-          </button>
-
-          <button
-            type="button"
-            onClick={() => fileFallbackRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] text-[#4B534E] text-xs font-medium cursor-pointer"
-            title="Escolher da galeria"
-          >
-            <Upload className="w-3.5 h-3.5" />
-            Arquivo
-          </button>
-        </div>
-
-        <input
-          ref={fileFallbackRef}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          onChange={handleFallbackFile}
-          className="hidden"
-        />
       </div>
     </div>
   );

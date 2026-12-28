@@ -49,7 +49,7 @@ interface CatalogViewProps {
   onOpenAddBook: () => void;
 }
 
-type StatusFilter = 'todos' | 'lido' | 'lendo' | 'nao_lido' | 'emprestado' | 'atrasado';
+type StatusFilter = 'todos' | 'lido' | 'lendo' | 'nao_lido' | 'fila' | 'emprestado' | 'atrasado';
 
 export const CatalogView: React.FC<CatalogViewProps> = ({
   books,
@@ -107,6 +107,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
       if (statusFilter === 'lido' && b.readStatus !== 'lido') return false;
       if (statusFilter === 'lendo' && b.readStatus !== 'lendo') return false;
       if (statusFilter === 'nao_lido' && b.readStatus !== 'nao_lido') return false;
+      if (statusFilter === 'fila' && b.readStatus !== 'nao_lido' && b.readStatus !== 'lendo') return false;
       if (statusFilter === 'emprestado' && !loan) return false;
       if (statusFilter === 'atrasado' && (!loan || !isLoanOverdue(loan))) return false;
       if (shelfFilter !== 'todas' && b.shelfId !== shelfFilter) return false;
@@ -506,9 +507,18 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Compact Stats Strip */}
+      {/* Compact Stats Strip (clickable filters) */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
-        <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 flex items-center justify-between gap-2 min-w-0">
+        <button
+          type="button"
+          onClick={() => setStatusFilter('todos')}
+          aria-pressed={statusFilter === 'todos'}
+          className={`text-left bg-[#FFFDF9] border rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 flex items-center justify-between gap-2 min-w-0 transition-all cursor-pointer hover:border-[#24473A]/40 ${
+            statusFilter === 'todos'
+              ? 'border-[#24473A] ring-2 ring-[#24473A]/15 shadow-xs'
+              : 'border-[#E2D9C9]'
+          }`}
+        >
           <div className="min-w-0">
             <p className="text-[10px] sm:text-[11px] uppercase tracking-wider text-[#767E78] font-medium truncate">Total no acervo</p>
             <p className="font-display text-xl sm:text-2xl font-semibold text-[#1D221F] mt-0.5">{counts.todos}</p>
@@ -516,8 +526,18 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
           <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#EFE9DE] text-[#24473A] flex items-center justify-center shrink-0">
             <BookOpen className="w-4 h-4" />
           </div>
-        </div>
-        <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 flex items-center justify-between gap-2 min-w-0">
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStatusFilter('lido')}
+          aria-pressed={statusFilter === 'lido'}
+          className={`text-left bg-[#FFFDF9] border rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 flex items-center justify-between gap-2 min-w-0 transition-all cursor-pointer hover:border-[#24473A]/40 ${
+            statusFilter === 'lido'
+              ? 'border-[#24473A] ring-2 ring-[#24473A]/15 shadow-xs'
+              : 'border-[#E2D9C9]'
+          }`}
+        >
           <div className="min-w-0">
             <p className="text-[10px] sm:text-[11px] uppercase tracking-wider text-[#767E78] font-medium truncate">Livros lidos</p>
             <p className="font-display text-xl sm:text-2xl font-semibold text-[#24473A] mt-0.5 flex flex-wrap items-baseline gap-x-1">
@@ -530,8 +550,18 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
           <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#E3ECE7] text-[#24473A] flex items-center justify-center shrink-0">
             <Star className="w-4 h-4" />
           </div>
-        </div>
-        <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 flex items-center justify-between gap-2 min-w-0">
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStatusFilter('fila')}
+          aria-pressed={statusFilter === 'fila' || statusFilter === 'nao_lido'}
+          className={`text-left bg-[#FFFDF9] border rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 flex items-center justify-between gap-2 min-w-0 transition-all cursor-pointer hover:border-[#875813]/40 ${
+            statusFilter === 'fila' || statusFilter === 'nao_lido'
+              ? 'border-[#875813] ring-2 ring-[#875813]/15 shadow-xs'
+              : 'border-[#E2D9C9]'
+          }`}
+        >
           <div className="min-w-0">
             <p className="text-[10px] sm:text-[11px] uppercase tracking-wider text-[#767E78] font-medium truncate">Não lidos / Fila</p>
             <p className="font-display text-xl sm:text-2xl font-semibold text-[#4B534E] mt-0.5">
@@ -541,8 +571,18 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
           <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#F7EFE0] text-[#875813] flex items-center justify-center shrink-0">
             <Layers className="w-4 h-4" />
           </div>
-        </div>
-        <div className="bg-[#FFFDF9] border border-[#E2D9C9] rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 flex items-center justify-between gap-2 min-w-0">
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStatusFilter('emprestado')}
+          aria-pressed={statusFilter === 'emprestado' || statusFilter === 'atrasado'}
+          className={`text-left bg-[#FFFDF9] border rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 flex items-center justify-between gap-2 min-w-0 transition-all cursor-pointer hover:border-[#B85C38]/40 ${
+            statusFilter === 'emprestado' || statusFilter === 'atrasado'
+              ? 'border-[#B85C38] ring-2 ring-[#B85C38]/15 shadow-xs'
+              : 'border-[#E2D9C9]'
+          }`}
+        >
           <div className="min-w-0">
             <p className="text-[10px] sm:text-[11px] uppercase tracking-wider text-[#767E78] font-medium truncate">Emprestados</p>
             <p className="font-display text-xl sm:text-2xl font-semibold text-[#B85C38] mt-0.5 flex flex-wrap items-baseline gap-x-1">
@@ -561,7 +601,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
           >
             <Clock className="w-4 h-4" />
           </div>
-        </div>
+        </button>
       </div>
 
       {/* Search & Controls Panel */}

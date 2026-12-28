@@ -100,7 +100,8 @@ function buildSearchQueryFromOcr(rawText: string): string {
  */
 export async function searchBookByCoverImage(
   imageSource: string | File | Blob,
-  onProgress?: (info: CoverSearchProgress) => void
+  onProgress?: (info: CoverSearchProgress) => void,
+  cameraFallbackCoverUrl?: string
 ): Promise<CoverSearchOutput> {
   onProgress?.({ status: 'Inicializando leitor de texto...', progress: 5 });
 
@@ -127,24 +128,107 @@ export async function searchBookByCoverImage(
     onProgress?.({ status: `ISBN ${detectedIsbn} encontrado! Buscando dados...`, progress: 92 });
     const exactMatch = await lookupBookByIsbn(detectedIsbn);
     if (exactMatch) {
+      // Se encontrou os dados pelo ISBN mas ainda sem capa, tenta complementar via texto do OCR
+      if (!exactMatch.coverUrl && query) {
+        onProgress?.({ status: 'Buscando capa pelo texto da imagem...', progress: 96 });
+        const ocrMatches = await searchBooksByQuery(query);
+        const matchWithCover = ocrMatches.find((m) => Boolean(m.coverUrl));
+        if (matchWithCover?.coverUrl) {
+          exactMatch.coverUrl = matchWithCover.coverUrl;
+        }
+      }
       onProgress?.({ status: 'Dados encontrados!', progress: 100 });
       return {
         rawText,
         detectedIsbn,
         query: detectedIsbn,
-        results: [exactMatch],
+        results: applyCameraFallbackToResults([exactMatch], cameraFallbackCoverUrl),
       };
     }
   }
 
   if (!query) {
     onProgress?.({ status: 'Nenhum texto ou ISBN legível encontrado.', progress: 100 });
-    return { rawText, detectedIsbn, query: '', results: [] };
+    const fallbackList = cameraFallbackCoverUrl
+      ? applyCameraFallbackToResults(
+          [
+            {
+              isbn: detectedIsbn || '',
+              title: 'Capa capturada pela câmera',
+              author: '',
+              coverUrl: cameraFallbackCoverUrl,
+              source: 'Câmera local',
+            } as unknown as IsbnLookupResult,
+          ],
+          cameraFallbackCoverUrl
+        )
+      : [];
+    return { rawText, detectedIsbn, query: '', results: fallbackList };
   }
 
   onProgress?.({ status: 'Buscando livros correspondentes...', progress: 95 });
   const results = await searchBooksByQuery(query);
   onProgress?.({ status: 'Concluído!', progress: 100 });
 
-  return { rawText, detectedIsbn, query, results };
+  return {
+    rawText,
+    detectedIsbn,
+    query,
+    results: applyCameraFallbackToResults(results, cameraFallbackCoverUrl),
+  };
+}
+
+export interface OcrExtractionOutput {
+  rawText: string;
+  detectedIsbn: string | null;
+  query: string;
+}
+
+/**
+ * Executa apenas o OCR da imagem recortada e retorna os dados extraídos
+ * para confirmação do usuário antes de disparar a busca online.
+ */
+export async function extractBookDataFromCoverImage(
+  imageSource: string | File | Blob,
+  onProgress?: (info: CoverSearchProgress) => void
+): Promise<OcrExtractionOutput> {
+  onProgress?.({ status: 'Inicializando leitor de texto...', progress: 5 });
+
+  const ocrResult = await Tesseract.recognize(imageSource, 'por+eng', {
+    logger: (m) => {
+      if (onProgress && typeof m.progress === 'number') {
+        const pct = Math.min(95, Math.max(5, Math.round(m.progress * 100)));
+        const label =
+          m.status === 'recognizing text'
+            ? 'Lendo texto e ISBN da imagem...'
+            : m.status === 'loading language traineddata'
+              ? 'Carregando idioma (primeira vez)...'
+              : 'Analisando imagem...';
+        onProgress({ status: label, progress: pct });
+      }
+    },
+  });
+
+  const rawText = ocrResult?.data?.text || '';
+  const detectedIsbn = extractIsbnFromText(rawText);
+  const query = buildSearchQueryFromOcr(rawText);
+
+  onProgress?.({ status: 'Leitura concluída!', progress: 100 });
+  return { rawText, detectedIsbn, query };
+}
+
+
+/**
+ * Garante que resultados sem `coverUrl` recebam a foto capturada/recortada pela câmera
+ * como miniatura da capa do livro.
+ */
+export function applyCameraFallbackToResults<T extends { coverUrl?: string }>(
+  results: T[],
+  cameraCoverUrl?: string
+): T[] {
+  const fallback = (cameraCoverUrl || '').trim();
+  if (!fallback) return results;
+  return results.map((item) =>
+    item.coverUrl ? item : { ...item, coverUrl: fallback }
+  );
 }
