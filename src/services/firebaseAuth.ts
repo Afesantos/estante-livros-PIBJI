@@ -24,8 +24,14 @@ export interface GoogleAuthUser {
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '',
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || '',
+  authDomain:
+    import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'isbnsearch-402318.firebaseapp.com',
+  projectId:
+    import.meta.env.VITE_FIREBASE_PROJECT_ID || 'isbnsearch-402318',
+  storageBucket:
+    import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 'isbnsearch-402318.firebasestorage.app',
+  messagingSenderId:
+    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '603032859313',
   appId: import.meta.env.VITE_FIREBASE_APP_ID || '',
 };
 
