@@ -1,4 +1,5 @@
 import { initializeApp, getApps } from 'firebase/app';
+import { getFirestore, type Firestore } from 'firebase/firestore';
 import {
   getAuth,
   GoogleAuthProvider,
@@ -47,14 +48,21 @@ export function isFirebaseConfigured(): boolean {
   );
 }
 
-function getFirebaseAuthInstance() {
+function getFirebaseAppInstance() {
   if (!isFirebaseConfigured()) {
     throw new Error(
       'Firebase não configurado. Defina VITE_FIREBASE_API_KEY, VITE_FIREBASE_AUTH_DOMAIN, VITE_FIREBASE_PROJECT_ID e VITE_FIREBASE_APP_ID no arquivo .env.'
     );
   }
-  const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
-  return getAuth(app);
+  return getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
+}
+
+function getFirebaseAuthInstance() {
+  return getAuth(getFirebaseAppInstance());
+}
+
+export function getFirestoreDb(): Firestore {
+  return getFirestore(getFirebaseAppInstance());
 }
 
 /**

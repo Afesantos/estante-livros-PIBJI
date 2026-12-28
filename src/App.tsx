@@ -78,6 +78,7 @@ import {
   signInWithGoogle,
   signOutFromFirebase,
 } from './services/firebaseAuth';
+import { transferShelfOwnershipInFirestore } from './services/firestoreLibrary';
 import { UserProfile } from './types/cloud';
 import {
   buildOwnerFromUser,
@@ -492,7 +493,7 @@ export function App() {
   const userShelvesForSettings = useMemo(
     () =>
       data.shelves
-        .filter((s) => isAdminUser(currentUser) || shelfOwners[s.id] === currentUser?.uid)
+        .filter((s) => isAdminUser(currentUser) || mergedShelfOwners[s.id] === currentUser?.uid)
         .map((s) => ({
           id: s.id,
           code: s.code,
@@ -500,7 +501,7 @@ export function App() {
           room: s.room,
           isShared: sharedShelfIds.includes(s.id),
         })),
-    [data.shelves, currentUser, shelfOwners, sharedShelfIds]
+    [data.shelves, currentUser, mergedShelfOwners, sharedShelfIds]
   );
 
   const selectedBook = useMemo(
@@ -682,6 +683,13 @@ export function App() {
       if (admin && ownerOverride?.uid) {
         saveShelfOwner(existingId, ownerOverride.uid);
         saveOwnerProfile(ownerOverride);
+        void transferShelfOwnershipInFirestore(existingId, ownerOverride).catch((err) => {
+          console.error('Falha ao sincronizar proprietário no Firestore:', err);
+          showToast(
+            'Proprietário salvo localmente, mas falhou ao sincronizar no Firestore.',
+            'err'
+          );
+        });
       }
       setData((prev) => ({
         ...prev,
