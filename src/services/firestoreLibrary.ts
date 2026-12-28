@@ -4,9 +4,11 @@ import {
   getDocs,
   query,
   serverTimestamp,
+  setDoc,
   where,
   writeBatch,
 } from 'firebase/firestore';
+import { getAuth } from 'firebase/auth';
 import { getFirestoreDb } from './firebaseAuth';
 import type { ShelfOwnerMeta } from '../components/BookshelfMapView';
 
@@ -15,35 +17,76 @@ export async function transferShelfOwnershipInFirestore(
   newOwner: ShelfOwnerMeta
 ): Promise<void> {
   const db = getFirestoreDb();
+  const auth = getAuth();
+  const activeUser = auth.currentUser;
+
+  const normalizedEmail = newOwner.email ? newOwner.email.trim().toLowerCase() : null;
+  const shelfRef = doc(db, 'shelves', shelfId);
+
+  try {
+    await setDoc(
+      shelfRef,
+      {
+        ownerId: newOwner.uid,
+        ownerName: newOwner.name,
+        ownerEmail: normalizedEmail,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  } catch (err) {
+    console.error('[firestoreLibrary] Falha ao atualizar estante:', {
+      shelfId,
+      authUid: activeUser?.uid ?? null,
+      authEmail: activeUser?.email ?? null,
+      err,
+    });
+    throw err;
+  }
+
+  let booksSnap;
+  try {
+    booksSnap = await getDocs(
+      query(collection(db, 'books'), where('shelfId', '==', shelfId))
+    );
+  } catch (err) {
+    console.error('[firestoreLibrary] Falha ao consultar livros da estante:', {
+      shelfId,
+      authUid: activeUser?.uid ?? null,
+      authEmail: activeUser?.email ?? null,
+      err,
+    });
+    throw err;
+  }
+
+  if (booksSnap.empty) {
+    return;
+  }
+
   const batch = writeBatch(db);
-
-  batch.set(
-    doc(db, 'shelves', shelfId),
-    {
-      ownerId: newOwner.uid,
-      ownerName: newOwner.name,
-      ownerEmail: newOwner.email ?? null,
-      updatedAt: serverTimestamp(),
-    },
-    { merge: true }
-  );
-
-  const booksSnap = await getDocs(
-    query(collection(db, 'books'), where('shelfId', '==', shelfId))
-  );
-
   booksSnap.forEach((bookDoc) => {
     batch.set(
       bookDoc.ref,
       {
         ownerId: newOwner.uid,
         ownerName: newOwner.name,
-        ownerEmail: newOwner.email ?? null,
+        ownerEmail: normalizedEmail,
         updatedAt: serverTimestamp(),
       },
       { merge: true }
     );
   });
 
-  await batch.commit();
+  try {
+    await batch.commit();
+  } catch (err) {
+    console.error('[firestoreLibrary] Falha no batch.commit dos livros:', {
+      shelfId,
+      booksCount: booksSnap.size,
+      authUid: activeUser?.uid ?? null,
+      authEmail: activeUser?.email ?? null,
+      err,
+    });
+    throw err;
+  }
 }
