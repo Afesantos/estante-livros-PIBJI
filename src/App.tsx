@@ -74,6 +74,7 @@ import {
 } from './services/authService';
 import {
   consumeGoogleRedirectResult,
+  subscribeFirebaseAuthState,
   signInWithGoogle,
   signOutFromFirebase,
 } from './services/firebaseAuth';
@@ -129,11 +130,16 @@ export function App() {
       .then((fbUser) => {
         if (!active || !fbUser) return;
         const registered = registerGoogleUser(fbUser);
-        const normalizedUser: UserProfile =
-          registered.email &&
-          registered.email.trim().toLowerCase() === 'afesantos@hotmail.com'
-            ? { ...registered, role: 'admin' }
-            : registered;
+        const normalizedUser: UserProfile = {
+          ...registered,
+          isAnonymous: false,
+          provider: 'google',
+          role:
+            registered.email &&
+            registered.email.trim().toLowerCase() === 'afesantos@hotmail.com'
+              ? 'admin'
+              : registered.role,
+        };
         saveStoredUser(normalizedUser);
         setCurrentUser(normalizedUser);
         setAuthModalOpen(false);
@@ -145,6 +151,46 @@ export function App() {
     };
   }, []);
 
+
+  useEffect(() => {
+    let active = true;
+    const unsubscribe = subscribeFirebaseAuthState((fbUser) => {
+      if (!active) return;
+      if (!fbUser || (!fbUser.uid && !fbUser.email)) return;
+
+      const registered = registerGoogleUser(fbUser);
+      const isAdminEmail =
+        Boolean(registered.email) &&
+        registered.email!.trim().toLowerCase() === 'afesantos@hotmail.com';
+      const normalizedUser: UserProfile = {
+        ...registered,
+        provider: 'google',
+        isAnonymous: false,
+        role: isAdminEmail ? 'admin' : registered.role,
+      };
+
+      setCurrentUser((prev) => {
+        if (
+          prev &&
+          !prev.isAnonymous &&
+          prev.uid === normalizedUser.uid &&
+          prev.email === normalizedUser.email &&
+          prev.name === normalizedUser.name &&
+          prev.role === normalizedUser.role
+        ) {
+          return prev;
+        }
+        saveStoredUser(normalizedUser);
+        return normalizedUser;
+      });
+      setAuthModalOpen(false);
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     if (currentUser && !currentUser.isAnonymous) {
@@ -1379,18 +1425,29 @@ export function App() {
           setAuthModalOpen(false);
         }}
         onAuthenticated={(user) => {
-          const normalizedUser: UserProfile =
-            !user.isAnonymous &&
-            user.email &&
-            user.email.trim().toLowerCase() === 'afesantos@hotmail.com'
-              ? { ...user, role: 'admin' }
-              : user;
+          const hasGoogleIdentity = Boolean(
+            (user.email && user.email.trim()) || user.provider === 'google'
+          );
+          const resolvedAnonymous = Boolean(user.isAnonymous) && !hasGoogleIdentity;
+          const isAdminEmail =
+            !resolvedAnonymous &&
+            Boolean(user.email) &&
+            user.email!.trim().toLowerCase() === 'afesantos@hotmail.com';
+          const normalizedUser: UserProfile = {
+            ...user,
+            isAnonymous: resolvedAnonymous,
+            provider: hasGoogleIdentity ? 'google' : user.provider,
+            role: isAdminEmail ? 'admin' : user.role,
+          };
+          if (!normalizedUser.isAnonymous) {
+            saveStoredUser(normalizedUser);
+          }
           setCurrentUser(normalizedUser);
           setAuthModalOpen(false);
           showToast(
-            user.isAnonymous
+            normalizedUser.isAnonymous
               ? 'Modo anônimo ativado (somente estantes compartilhadas).'
-              : `Bem-vindo, ${user.name}!`
+              : `Bem-vindo, ${normalizedUser.name || normalizedUser.email}!`
           );
         }}
       />

@@ -208,10 +208,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             email: cleanEmail,
             password,
           });
-          const user = registerGoogleUser({
+          const registered = registerGoogleUser({
             ...fbUser,
             photoURL: photoUrl || fbUser.photoURL,
           });
+          const user: UserProfile = {
+            ...registered,
+            isAnonymous: false,
+          };
           await registerManualUser({
             name: name.trim() || user.name,
             email: cleanEmail,
@@ -286,8 +290,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           setErrorMsg('Login com Google cancelado.');
           return;
         }
-        const user = registerGoogleUser(googleData);
-        onAuthenticated(user);
+        if (!googleData.uid && !googleData.email) {
+          setErrorMsg('Retorno inválido do Google Auth.');
+          return;
+        }
+        const registered = registerGoogleUser({
+          uid: googleData.uid || `google-${googleData.email}`,
+          displayName: googleData.displayName ?? null,
+          email: googleData.email ?? null,
+          photoURL: googleData.photoURL ?? null,
+        });
+        const googleUser: UserProfile = {
+          ...registered,
+          provider: 'google',
+          isAnonymous: false,
+        };
+        onAuthenticated(googleUser);
         onClose();
       } else {
         setErrorMsg(
