@@ -16,6 +16,7 @@ import {
   Info,
   Globe,
   Lock,
+  Smartphone,
 } from 'lucide-react';
 
 export interface SettingsShelfItem {
@@ -67,6 +68,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 }) => {
   const [confirming, setConfirming] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [showUninstallPanel, setShowUninstallPanel] = useState(false);
+  const [uninstalling, setUninstalling] = useState(false);
+  const [uninstallDone, setUninstallDone] = useState(false);
 
   if (!open) return null;
 
@@ -79,7 +83,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const handleClose = () => {
     setConfirming(false);
     setClearing(false);
+    setShowUninstallPanel(false);
+    setUninstalling(false);
+    setUninstallDone(false);
     onClose();
+  };
+
+  const handleUninstallApp = async () => {
+    setUninstalling(true);
+    try {
+      if ('serviceWorker' in navigator) {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(registrations.map((reg) => reg.unregister()));
+      }
+      if ('caches' in window) {
+        const cacheNames = await caches.keys();
+        await Promise.all(cacheNames.map((name) => caches.delete(name)));
+      }
+      setUninstallDone(true);
+    } finally {
+      setUninstalling(false);
+    }
   };
 
   const handleConfirmClear = async () => {
@@ -309,36 +333,106 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </section>
 
-          {/* 4. Instalação do App (PWA) */}
-          <section className="rounded-xl border border-[#E2D9C9] bg-[#FBF7F0] p-4 flex items-center justify-between gap-3">
-            <div className="space-y-0.5">
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-semibold text-[#1D221F]">
-                  Instalar aplicativo
-                </h3>
-                {isAppInstalled && (
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#E3ECE7] text-[#1E4636]">
-                    Instalado
-                  </span>
-                )}
+          {/* 4. Instalação e Desinstalação do App (PWA) */}
+          <section className="rounded-xl border border-[#E2D9C9] bg-[#FBF7F0] p-4 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-semibold text-[#1D221F]">
+                    Aplicativo (PWA)
+                  </h3>
+                  {isAppInstalled && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#E3ECE7] text-[#1E4636]">
+                      Instalado
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-[#767E78]">
+                  {isAppInstalled
+                    ? 'O Ex Libris está instalado neste dispositivo. Você pode rever as instruções ou desinstalá-lo.'
+                    : 'Adicione o Ex Libris à tela inicial ou limpe o cache offline.'}
+                </p>
               </div>
-              <p className="text-xs text-[#767E78]">
-                {isAppInstalled
-                  ? 'O Ex Libris já está instalado neste dispositivo. Toque ao lado para rever as instruções.'
-                  : 'Abrir o aviso para adicionar o Ex Libris à tela inicial.'}
-              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  handleClose();
+                  onOpenInstallGuide?.();
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#24473A] hover:bg-[#1B362C] text-white text-xs font-semibold shrink-0 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                {isAppInstalled ? 'Ver aviso' : 'Instalar'}
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                handleClose();
-                onOpenInstallGuide?.();
-              }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#24473A] hover:bg-[#1B362C] text-white text-xs font-semibold shrink-0 cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              {isAppInstalled ? 'Ver aviso' : 'Instalar'}
-            </button>
+
+            <div className="pt-2 border-t border-[#E2D9C9] flex flex-col gap-2.5">
+              {!showUninstallPanel ? (
+                <button
+                  type="button"
+                  onClick={() => setShowUninstallPanel(true)}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#E5B8B4] bg-white hover:bg-[#FDF5F4] text-[#9A2E26] text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  <Smartphone className="w-3.5 h-3.5" />
+                  Desinstalar aplicativo
+                </button>
+              ) : (
+                <div className="rounded-lg border border-[#D99B96] bg-white p-3.5 space-y-3">
+                  {!uninstallDone ? (
+                    <>
+                      <p className="text-xs text-[#4B534E] leading-relaxed">
+                        Isso remove o <strong>modo offline (Service Worker)</strong> e o{' '}
+                        <strong>cache local</strong> do Ex Libris sem apagar seus livros salvos.
+                        Em seguida, mostraremos como remover o ícone da tela inicial.
+                      </p>
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          disabled={uninstalling}
+                          onClick={() => setShowUninstallPanel(false)}
+                          className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#4B534E] hover:bg-[#EFE9DE] cursor-pointer disabled:opacity-50"
+                        >
+                          Cancelar
+                        </button>
+                        <button
+                          type="button"
+                          disabled={uninstalling}
+                          onClick={handleUninstallApp}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#9A2E26] hover:bg-[#7D241E] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          {uninstalling ? 'Removendo...' : 'Remover cache e desinstalar'}
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="space-y-2 text-xs text-[#4B534E] leading-relaxed">
+                      <p className="font-semibold text-[#1E4636] flex items-center gap-1.5">
+                        <Check className="w-4 h-4" />
+                        Cache offline removido com sucesso!
+                      </p>
+                      <p className="text-[#4B534E]">
+                        Para concluir a remoção do ícone neste dispositivo:
+                      </p>
+                      <ul className="list-disc pl-4 space-y-1 text-[11px] text-[#616963]">
+                        <li>
+                          <strong>Android (Chrome):</strong> segure o ícone do Ex Libris na tela
+                          inicial e toque em <em>Desinstalar</em> (ou no menu ⋮ do app aberto).
+                        </li>
+                        <li>
+                          <strong>iPhone / iPad (Safari):</strong> segure o ícone na tela inicial e
+                          toque em <em>Remover App → Apagar App</em>.
+                        </li>
+                        <li>
+                          <strong>Windows / Edge ou Chrome:</strong> abra o menu ⋮ da janela do app
+                          e clique em <em>Desinstalar Ex Libris</em>.
+                        </li>
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </section>
 
           {/* 5. Versão do Aplicativo */}
