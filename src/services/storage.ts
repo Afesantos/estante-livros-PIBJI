@@ -14,7 +14,8 @@ let initPromise: Promise<LibraryData> | null = null;
 function getSqlJs(): Promise<SqlJsStatic> {
   if (!sqlPromise) {
     // Carrega o arquivo sql-wasm.wasm da pasta public/ (funciona tanto em localhost quanto no GitHub Pages)
-    const baseUrl = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL || './';
+    const rawBase = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL || './';
+    const baseUrl = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
     sqlPromise = initSqlJs({
       locateFile: (file: string) => `${baseUrl}${file}`,
     });

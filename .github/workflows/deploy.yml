@@ -41,6 +41,15 @@ jobs:
           VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
         run: npm run build
 
+      - name: Copy sql.js WASM to dist
+        run: |
+          if [ -f node_modules/sql.js/dist/sql-wasm.wasm ]; then
+            cp node_modules/sql.js/dist/sql-wasm.wasm dist/sql-wasm.wasm
+          fi
+          if [ -f node_modules/sql.js/dist/sql-wasm-browser.wasm ]; then
+            cp node_modules/sql.js/dist/sql-wasm-browser.wasm dist/sql-wasm-browser.wasm
+          fi
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
