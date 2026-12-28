@@ -20,6 +20,18 @@ export async function transferShelfOwnershipInFirestore(
   const auth = getAuth();
   const activeUser = auth.currentUser;
 
+  if (!activeUser) {
+    const authError = new Error(
+      'Sessão Firebase Auth inativa. Faça login com a conta de administrador antes de sincronizar.'
+    );
+    console.error('[firestoreLibrary] Sessão Firebase Auth ausente ao transferir estante:', {
+      shelfId,
+      authUid: null,
+      authEmail: null,
+    });
+    throw authError;
+  }
+
   const normalizedEmail = newOwner.email ? newOwner.email.trim().toLowerCase() : null;
   const shelfRef = doc(db, 'shelves', shelfId);
 
@@ -37,8 +49,8 @@ export async function transferShelfOwnershipInFirestore(
   } catch (err) {
     console.error('[firestoreLibrary] Falha ao atualizar estante:', {
       shelfId,
-      authUid: activeUser?.uid ?? null,
-      authEmail: activeUser?.email ?? null,
+      authUid: activeUser.uid,
+      authEmail: activeUser.email ?? null,
       err,
     });
     throw err;
@@ -52,8 +64,8 @@ export async function transferShelfOwnershipInFirestore(
   } catch (err) {
     console.error('[firestoreLibrary] Falha ao consultar livros da estante:', {
       shelfId,
-      authUid: activeUser?.uid ?? null,
-      authEmail: activeUser?.email ?? null,
+      authUid: activeUser.uid,
+      authEmail: activeUser.email ?? null,
       err,
     });
     throw err;
@@ -83,8 +95,8 @@ export async function transferShelfOwnershipInFirestore(
     console.error('[firestoreLibrary] Falha no batch.commit dos livros:', {
       shelfId,
       booksCount: booksSnap.size,
-      authUid: activeUser?.uid ?? null,
-      authEmail: activeUser?.email ?? null,
+      authUid: activeUser.uid,
+      authEmail: activeUser.email ?? null,
       err,
     });
     throw err;
