@@ -149,25 +149,18 @@ export async function registerManualUser(payload: {
 /**
  * Valida login manual local (e-mail + senha) quando o Firebase Auth não está configurado.
  */
-export async function loginManualUser(identifier: string, password: string): Promise<UserProfile> {
-  const cleanId = identifier.trim().toLowerCase();
+export async function loginManualUser(email: string, password: string): Promise<UserProfile> {
+  const cleanEmail = email.trim().toLowerCase();
   const cleanPassword = password.trim();
 
-  if (!cleanId) {
-    throw new Error('Informe seu e-mail ou nome de usuário.');
-  }
   if (!cleanPassword) {
     throw new Error('Informe sua senha.');
   }
 
   const accounts = loadLocalAccounts();
-  const account = accounts.find(
-    (a) =>
-      a.email.trim().toLowerCase() === cleanId ||
-      a.name.trim().toLowerCase() === cleanId
-  );
+  const account = accounts.find((a) => a.email === cleanEmail);
   if (!account) {
-    throw new Error('Conta não encontrada para este e-mail ou nome.');
+    throw new Error('Conta não encontrada para este e-mail.');
   }
 
   const passwordHash = await hashPassword(cleanPassword);

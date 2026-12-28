@@ -1343,11 +1343,20 @@ export function App() {
         }}
       />
 
-      <InstallAppBanner
-        delayMs={8000}
-        forceOpen={installBannerOpen}
-        onCloseForceOpen={() => setInstallBannerOpen(false)}
-      />
+      {!authModalOpen &&
+        !settingsOpen &&
+        !bookFormOpen &&
+        !scannerOpen &&
+        !lendModalOpen &&
+        !menuOpen &&
+        !selectedBookId &&
+        !duplicateUsbBook && (
+          <InstallAppBanner
+            delayMs={8000}
+            forceOpen={installBannerOpen}
+            onCloseForceOpen={() => setInstallBannerOpen(false)}
+          />
+        )}
 
       {/* Duplicate Book Confirmation Modal (USB Scanner) */}
       {duplicateUsbBook && (
