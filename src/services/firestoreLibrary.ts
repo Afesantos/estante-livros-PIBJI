@@ -18,6 +18,11 @@ export async function transferShelfOwnershipInFirestore(
 ): Promise<void> {
   const db = getFirestoreDb();
   const auth = getAuth();
+
+  if (typeof auth.authStateReady === 'function') {
+    await auth.authStateReady();
+  }
+
   const activeUser = auth.currentUser;
 
   if (!activeUser) {
