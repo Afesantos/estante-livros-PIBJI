@@ -1,4 +1,4 @@
-export interface IsbnBookMetadata {
+﻿export interface IsbnBookMetadata {
   title?: string;
   subtitle?: string;
   author?: string;
@@ -16,58 +16,155 @@ export interface IsbnBookMetadata {
 
 export type IsbnLookupResult = IsbnBookMetadata;
 
+const CACHE_KEY = 'ex-libris:isbn-cache:v1';
+const REQUEST_TIMEOUT_MS = 4500;
+const memoryCache = new Map<string, IsbnBookMetadata | null>();
+
+function readPersistentCache(): Record<string, IsbnBookMetadata> {
+  try {
+    const raw = window.localStorage.getItem(CACHE_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, IsbnBookMetadata>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writePersistentCache(isbn: string, metadata: IsbnBookMetadata): void {
+  try {
+    const current = readPersistentCache();
+    current[isbn] = metadata;
+    window.localStorage.setItem(CACHE_KEY, JSON.stringify(current));
+  } catch {
+    // ignora falha de quota do storage
+  }
+}
+
+async function fetchWithTimeout(url: string, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 export const normalizeIsbn = (raw: string): string => {
   const cleaned = raw.replace(/[^0-9Xx]/g, '').toUpperCase();
   return cleaned.length === 10 || cleaned.length === 13 ? cleaned : '';
 };
 
+async function lookupFromOpenLibrary(normalized: string): Promise<IsbnBookMetadata> {
+  const url = `https://openlibrary.org/api/books?bibkeys=ISBN:${encodeURIComponent(normalized)}&jscmd=data&format=json`;
+  const response = await fetchWithTimeout(url);
+  if (!response.ok) throw new Error('OpenLibrary unavailable');
+
+  const data = (await response.json()) as Record<
+    string,
+    {
+      title?: string;
+      subtitle?: string;
+      authors?: Array<{ name?: string }>;
+      publishers?: Array<{ name?: string }>;
+      publish_date?: string;
+      number_of_pages?: number;
+      cover?: { medium?: string; large?: string };
+      subjects?: Array<{ name?: string }>;
+      notes?: string | { value?: string };
+    }
+  >;
+  const entry = data[`ISBN:${normalized}`];
+  if (!entry || !entry.title) throw new Error('Not found on OpenLibrary');
+
+  const yearMatch = entry.publish_date?.match(/\d{4}/);
+  const categories = entry.subjects?.map((s) => s.name).filter((x): x is string => Boolean(x));
+  const synopsis = typeof entry.notes === 'string' ? entry.notes : entry.notes?.value;
+
+  return {
+    isbn: normalized,
+    title: entry.title,
+    subtitle: entry.subtitle,
+    author: entry.authors?.map((a) => a.name).filter(Boolean).join(', ') || undefined,
+    publisher: entry.publishers?.[0]?.name,
+    year: yearMatch ? Number(yearMatch[0]) : undefined,
+    pages: entry.number_of_pages,
+    coverUrl: entry.cover?.large || entry.cover?.medium,
+    categories,
+    genre: categories?.[0],
+    synopsis,
+    source: 'OpenLibrary',
+  };
+}
+
+async function lookupFromGoogleBooks(normalized: string): Promise<IsbnBookMetadata> {
+  const url = `https://www.googleapis.com/books/v1/volumes?q=isbn:${encodeURIComponent(normalized)}&maxResults=1`;
+  const response = await fetchWithTimeout(url);
+  if (!response.ok) throw new Error('Google Books unavailable');
+
+  const data = (await response.json()) as {
+    items?: Array<{
+      volumeInfo?: {
+        title?: string;
+        subtitle?: string;
+        authors?: string[];
+        publisher?: string;
+        publishedDate?: string;
+        pageCount?: number;
+        categories?: string[];
+        language?: string;
+        description?: string;
+        imageLinks?: { thumbnail?: string; smallThumbnail?: string };
+      };
+    }>;
+  };
+  const info = data.items?.[0]?.volumeInfo;
+  if (!info || !info.title) throw new Error('Not found on Google Books');
+
+  const yearMatch = info.publishedDate?.match(/\d{4}/);
+  const rawCover = info.imageLinks?.thumbnail || info.imageLinks?.smallThumbnail;
+  const coverUrl = rawCover ? rawCover.replace(/^http:\/\//i, 'https://') : undefined;
+
+  return {
+    isbn: normalized,
+    title: info.title,
+    subtitle: info.subtitle,
+    author: info.authors?.join(', ') || undefined,
+    publisher: info.publisher,
+    year: yearMatch ? Number(yearMatch[0]) : undefined,
+    pages: info.pageCount,
+    coverUrl,
+    categories: info.categories,
+    genre: info.categories?.[0],
+    language: info.language,
+    synopsis: info.description,
+    source: 'Google Books',
+  };
+}
+
 export const lookupIsbnMetadata = async (isbn: string): Promise<IsbnBookMetadata | null> => {
   const normalized = normalizeIsbn(isbn);
   if (!normalized) return null;
 
+  if (memoryCache.has(normalized)) {
+    return memoryCache.get(normalized) ?? null;
+  }
+
+  const stored = readPersistentCache()[normalized];
+  if (stored?.title) {
+    memoryCache.set(normalized, stored);
+    return stored;
+  }
+
   try {
-    const url = `https://openlibrary.org/api/books?bibkeys=ISBN:${encodeURIComponent(normalized)}&jscmd=data&format=json`;
-    const response = await fetch(url);
-    if (!response.ok) return null;
-    const data = (await response.json()) as Record<
-      string,
-      {
-        title?: string;
-        subtitle?: string;
-        authors?: Array<{ name?: string }>;
-        publishers?: Array<{ name?: string }>;
-        publish_date?: string;
-        number_of_pages?: number;
-        cover?: { medium?: string; large?: string };
-        subjects?: Array<{ name?: string }>;
-        notes?: string | { value?: string };
-      }
-    >;
-    const entry = data[`ISBN:${normalized}`];
-    if (!entry) return null;
-
-    const yearMatch = entry.publish_date?.match(/\d{4}/);
-    const categories = entry.subjects?.map((s) => s.name).filter((x): x is string => Boolean(x));
-    const synopsis =
-      typeof entry.notes === 'string'
-        ? entry.notes
-        : entry.notes?.value;
-
-    return {
-      isbn: normalized,
-      title: entry.title,
-      subtitle: entry.subtitle,
-      author: entry.authors?.map((a) => a.name).filter(Boolean).join(', ') || undefined,
-      publisher: entry.publishers?.[0]?.name,
-      year: yearMatch ? Number(yearMatch[0]) : undefined,
-      pages: entry.number_of_pages,
-      coverUrl: entry.cover?.large || entry.cover?.medium,
-      categories,
-      genre: categories?.[0],
-      synopsis,
-      source: 'OpenLibrary',
-    };
+    const result = await Promise.any([
+      lookupFromGoogleBooks(normalized),
+      lookupFromOpenLibrary(normalized),
+    ]);
+    memoryCache.set(normalized, result);
+    writePersistentCache(normalized, result);
+    return result;
   } catch {
+    memoryCache.set(normalized, null);
     return null;
   }
 };
@@ -80,7 +177,7 @@ export const searchBooksByQuery = async (query: string): Promise<IsbnBookMetadat
 
   try {
     const url = `https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&limit=10`;
-    const response = await fetch(url);
+    const response = await fetchWithTimeout(url);
     if (!response.ok) return [];
     const data = (await response.json()) as {
       docs?: Array<{
