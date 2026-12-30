@@ -128,7 +128,7 @@ export const InstallAppBanner: React.FC<InstallAppBannerProps> = ({
       >
         <div className="flex items-start gap-4">
           <img
-            src={`${import.meta.env.BASE_URL}logo_app.png`}
+            src={`${(import.meta.env.BASE_URL || '/estante-livros-PIBJI/').replace(/\/?$/, '/')}logo_app.png`}
             alt="Ícone do app Ex Libris"
             className="h-16 w-16 shrink-0 rounded-2xl shadow-md border border-[#E2D9C9]"
           />
