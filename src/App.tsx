@@ -1376,7 +1376,8 @@ export function App() {
             notes: payload.notes,
           } as Omit<Book, 'id' | 'createdAt'>);
         }}
-        onToast={(msg, kind) => showToast(msg, kind === 'err' ? 'error' : 'success')}
+        onCreateShelf={(name) => handleQuickCreateShelf(name)}
+        onToast={(msg, kind) => showToast(msg, kind === 'err' ? 'err' : 'ok')}
       />
 
       <BookFormModal

@@ -35,6 +35,7 @@ interface BarcodeScannerModalProps {
   existingBooks?: BookItem[];
   onBookDetected: (isbn: string) => void;
   onSaveCatalogedBook?: (payload: ScannerPayload) => Promise<void> | void;
+  onCreateShelf?: (name: string) => Promise<string | void> | string | void;
   onToast?: (msg: string, kind?: 'ok' | 'err') => void;
 }
 
@@ -62,6 +63,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   existingBooks = [],
   onBookDetected,
   onSaveCatalogedBook,
+  onCreateShelf,
   onToast,
 }) => {
   const [step, setStep] = useState<ScanStep>('camera');
@@ -87,6 +89,12 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   const [availableForLoan, setAvailableForLoan] = useState(false);
   const [editTitle, setEditTitle] = useState('');
   const [editAuthor, setEditAuthor] = useState('');
+  const [editPublisher, setEditPublisher] = useState('');
+  const [editYear, setEditYear] = useState('');
+  const [editPages, setEditPages] = useState('');
+  const [editNotes, setEditNotes] = useState('');
+  const [newShelfName, setNewShelfName] = useState('');
+  const [creatingShelf, setCreatingShelf] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -195,6 +203,10 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
         setDetected(info);
         setEditTitle(info.title);
         setEditAuthor(info.author);
+        setEditPublisher(info.publisher || '');
+        setEditYear(info.year ? String(info.year) : '');
+        setEditPages(info.pages ? String(info.pages) : '');
+        setEditNotes(info.subtitle || '');
         setTags(info.category ? [info.category] : ['Acervo']);
         setLookingUp(false);
         setStep('detected');
@@ -219,7 +231,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       return;
     }
 
-    setSelectedShelfId((prev) => prev || shelvesRef.current[0]?.id || 'shelf_a');
+    setSelectedShelfId((prev) => (prev && shelvesRef.current.some((s) => s.id === prev) ? prev : shelvesRef.current[0]?.id || ''));
     if (step !== 'camera') return;
 
     handledRef.current = false;
@@ -329,23 +341,55 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
     setAddingTag(false);
   };
 
+  const handleCreateShelfInline = async () => {
+    const clean = newShelfName.trim();
+    if (!clean) {
+      onToast?.('Informe um nome para a estante.', 'err');
+      return;
+    }
+    if (!onCreateShelf) {
+      onToast?.('Criação de estante indisponível nesta tela. Crie uma estante na aba Estantes.', 'err');
+      return;
+    }
+    setCreatingShelf(true);
+    try {
+      const createdId = await onCreateShelf(clean);
+      if (typeof createdId === 'string' && createdId) {
+        setSelectedShelfId(createdId);
+      }
+      setNewShelfName('');
+      onToast?.(`Estante "${clean}" criada!`, 'ok');
+    } catch {
+      onToast?.('Não foi possível criar a estante.', 'err');
+    } finally {
+      setCreatingShelf(false);
+    }
+  };
+
   const handleSaveCatalog = async () => {
     if (!detected) return;
+    const validShelfId = selectedShelfId || shelves[0]?.id || '';
+    if (!validShelfId) {
+      onToast?.('Crie ou selecione uma estante antes de salvar o livro.', 'err');
+      return;
+    }
     setSaving(true);
     try {
+      const parsedYear = editYear.trim() ? Number(editYear.trim()) : undefined;
+      const parsedPages = editPages.trim() ? Number(editPages.trim()) : undefined;
       const payload: ScannerPayload = {
         title: editTitle.trim() || detected.title,
         author: editAuthor.trim() || detected.author,
         isbn: detected.isbn,
-        publisher: detected.publisher,
-        year: detected.year,
-        pages: detected.pages,
+        publisher: editPublisher.trim() || undefined,
+        year: parsedYear && Number.isFinite(parsedYear) ? parsedYear : undefined,
+        pages: parsedPages && Number.isFinite(parsedPages) ? parsedPages : undefined,
         coverUrl: detected.coverUrl,
-        shelfId: selectedShelfId || shelves[0]?.id || 'shelf_a',
+        shelfId: validShelfId,
         status: readingStatus,
         tags,
         availableForLoan,
-        notes: detected.subtitle,
+        notes: editNotes.trim() || undefined,
       };
       if (onSaveCatalogedBook) {
         await onSaveCatalogedBook(payload);
@@ -664,20 +708,101 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
               </div>
             </div>
 
-            {/* Shelf Select */}
-            <div className="space-y-1.5">
-              <label className="m3-label-md text-[#4B534E]">Selecione a Estante</label>
-              <select
-                value={selectedShelfId}
-                onChange={(e) => setSelectedShelfId(e.target.value)}
-                className="w-full rounded-xl border border-[#D8CEBC] bg-white px-3.5 py-2.5 text-sm text-[#1D221F] focus:outline-none focus:border-[#C05A2C]"
-              >
-                {shelves.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
+            {/* Metadata to be saved */}
+            <div className="rounded-2xl bg-white border border-[#E2D9C9] p-4 space-y-3">
+              <p className="m3-label-md text-[#1D221F] font-semibold">
+                Informações que serão salvas no seu acervo
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-[#4B534E]">Editora</label>
+                  <input
+                    type="text"
+                    value={editPublisher}
+                    onChange={(e) => setEditPublisher(e.target.value)}
+                    placeholder="Ex.: Companhia das Letras"
+                    className="w-full rounded-xl border border-[#D8CEBC] bg-[#FAF6F1] px-3 py-2 text-xs text-[#1D221F] focus:outline-none focus:border-[#C05A2C]"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-[#4B534E]">Ano</label>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      value={editYear}
+                      onChange={(e) => setEditYear(e.target.value)}
+                      placeholder="Ex.: 2024"
+                      className="w-full rounded-xl border border-[#D8CEBC] bg-[#FAF6F1] px-3 py-2 text-xs text-[#1D221F] focus:outline-none focus:border-[#C05A2C]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-[#4B534E]">Páginas</label>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      value={editPages}
+                      onChange={(e) => setEditPages(e.target.value)}
+                      placeholder="Ex.: 320"
+                      className="w-full rounded-xl border border-[#D8CEBC] bg-[#FAF6F1] px-3 py-2 text-xs text-[#1D221F] focus:outline-none focus:border-[#C05A2C]"
+                    />
+                  </div>
+                </div>
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-medium text-[#4B534E]">Observações / Subtítulo</label>
+                <textarea
+                  rows={2}
+                  value={editNotes}
+                  onChange={(e) => setEditNotes(e.target.value)}
+                  placeholder="Anotações sobre a edição ou sinopse..."
+                  className="w-full rounded-xl border border-[#D8CEBC] bg-[#FAF6F1] px-3 py-2 text-xs text-[#1D221F] focus:outline-none focus:border-[#C05A2C]"
+                />
+              </div>
+            </div>
+
+            {/* Shelf Check & Select / Create */}
+            <div className="space-y-2">
+              <label className="m3-label-md text-[#4B534E]">Estante de destino *</label>
+              {shelves.length === 0 ? (
+                <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 space-y-2.5">
+                  <p className="text-xs font-semibold text-amber-900">
+                    Nenhuma estante encontrada no seu perfil.
+                  </p>
+                  <p className="text-[11px] text-amber-800">
+                    Crie uma estante agora para poder salvar este livro corretamente.
+                  </p>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={newShelfName}
+                      onChange={(e) => setNewShelfName(e.target.value)}
+                      placeholder="Nome da nova estante (ex.: Principal)"
+                      className="flex-1 rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs text-[#1D221F]"
+                    />
+                    <button
+                      type="button"
+                      disabled={creatingShelf}
+                      onClick={() => void handleCreateShelfInline()}
+                      className="rounded-xl bg-[#24473A] hover:bg-[#1B352B] text-white px-3.5 py-2 text-xs font-semibold cursor-pointer disabled:opacity-60"
+                    >
+                      {creatingShelf ? 'Criando...' : 'Criar'}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <select
+                  value={selectedShelfId}
+                  onChange={(e) => setSelectedShelfId(e.target.value)}
+                  className="w-full rounded-xl border border-[#D8CEBC] bg-white px-3.5 py-2.5 text-sm text-[#1D221F] focus:outline-none focus:border-[#C05A2C]"
+                >
+                  {shelves.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
 
             {/* Reading Status */}
@@ -778,7 +903,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
             <div className="space-y-2 pt-2">
               <button
                 type="button"
-                disabled={saving}
+                disabled={saving || shelves.length === 0}
                 onClick={() => void handleSaveCatalog()}
                 className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#C05A2C] hover:bg-[#A64A21] disabled:opacity-60 text-white text-sm font-semibold py-3.5 shadow-sm cursor-pointer"
               >
