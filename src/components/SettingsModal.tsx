@@ -18,6 +18,7 @@ export interface SettingsModalProps {
   userName?: string;
   userEmail?: string;
   isAnonymous?: boolean;
+  isAdmin?: boolean;
   sharedShelvesCount?: number;
   userShelves?: SettingsShelfOption[];
   onToggleShelfSharing?: (shelfId: string, isShared: boolean) => void;
@@ -39,6 +40,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   userName,
   userEmail,
   isAnonymous = false,
+  isAdmin = false,
   sharedShelvesCount = 0,
   userShelves = [],
   onToggleShelfSharing,
@@ -83,6 +85,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-[#1D221F] truncate">
                   {userName || (isAnonymous ? 'Visitante Anônimo' : 'Usuário')}
+                  {isAdmin && (
+                    <span className="ml-2 inline-flex items-center rounded-full bg-[#24473A] px-2 py-0.5 text-[10px] font-semibold text-white align-middle">
+                      Usuário Administrador
+                    </span>
+                  )}
                 </p>
                 {userEmail && (
                   <p className="text-xs text-[#5A625C] truncate">{userEmail}</p>

@@ -170,7 +170,11 @@ export function App() {
         saveStoredUser(normalizedUser);
         setCurrentUser(normalizedUser);
         setAuthModalOpen(false);
-        showToast(`Bem-vindo, ${normalizedUser.name}!`);
+        showToast(
+          isAdminUser(normalizedUser)
+            ? `Bem-vindo, ${normalizedUser.name} (Usuário Administrador).`
+            : `Bem-vindo, ${normalizedUser.name}!`
+        );
       })
       .catch(() => {});
     return () => {
@@ -208,6 +212,9 @@ export function App() {
           return prev;
         }
         saveStoredUser(normalizedUser);
+        if (isAdminUser(normalizedUser) && (!prev || !isAdminUser(prev))) {
+          showToast(`Sessão iniciada como Usuário Administrador (${normalizedUser.name || normalizedUser.email}).`);
+        }
         return normalizedUser;
       });
       setAuthModalOpen(false);
@@ -1669,6 +1676,7 @@ const buildLoanWhatsAppUrl = ({
         userName={currentUser?.isAnonymous ? 'Visitante Anônimo' : currentUser?.name}
         userEmail={currentUser?.email}
         isAnonymous={Boolean(currentUser?.isAnonymous)}
+        isAdmin={isAdminUser(currentUser)}
         sharedShelvesCount={sharedShelfIds.filter((id) => data.shelves.some((s) => s.id === id)).length}
         userShelves={userShelvesForSettings}
         onToggleShelfSharing={handleToggleShelfSharing}
@@ -1753,7 +1761,9 @@ const buildLoanWhatsAppUrl = ({
           showToast(
             normalizedUser.isAnonymous
               ? 'Modo anônimo ativado (somente estantes compartilhadas).'
-              : `Bem-vindo, ${normalizedUser.name || normalizedUser.email}!`
+              : isAdminUser(normalizedUser)
+                ? `Bem-vindo, ${normalizedUser.name || normalizedUser.email} (Usuário Administrador).`
+                : `Bem-vindo, ${normalizedUser.name || normalizedUser.email}!`
           );
         }}
       />
