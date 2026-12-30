@@ -11,7 +11,12 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { BookItem, Bookshelf, ReadingStatus } from '../types';
-import { lookupIsbnMetadata, normalizeIsbn } from '../services/isbnLookup';
+import { lookupIsbnMetadata } from '../services/isbnLookup';
+
+const normalizeIsbn = (raw: string): string => {
+  const cleaned = raw.replace(/[^0-9Xx]/g, '').toUpperCase();
+  return cleaned.length === 10 || cleaned.length === 13 ? cleaned : '';
+};
 
 interface ScannerPayload {
   title: string;
