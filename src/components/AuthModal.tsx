@@ -234,17 +234,43 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         onAuthenticated(user);
       } else {
         const adminEmail = getAdminEmail();
-        if (isFirebaseConfigured() && cleanEmail.includes('@') && cleanEmail !== adminEmail) {
-          const fbUser = await signInWithEmailPassword(cleanEmail, password);
-          const user = registerGoogleUser(fbUser);
-          onAuthenticated(user);
-          return;
-        }
-        if (
+        const isAdminLogin =
           cleanEmail === adminEmail ||
           cleanEmail === 'administrador' ||
-          cleanEmail === 'admin'
-        ) {
+          cleanEmail === 'admin';
+
+        if (isAdminLogin) {
+          if (isFirebaseConfigured()) {
+            try {
+              const fbUser = await signInWithEmailPassword(adminEmail, password);
+              const registered = registerGoogleUser({
+                ...fbUser,
+                email: fbUser.email || adminEmail,
+              });
+              const adminUser: UserProfile = {
+                ...registered,
+                name: name.trim() || registered.name || 'Administrador',
+                email: adminEmail,
+                photoUrl: photoUrl || registered.photoUrl,
+                provider: 'manual',
+                isAnonymous: false,
+                role: 'admin',
+              };
+              onAuthenticated(adminUser);
+              return;
+            } catch (fbErr) {
+              const okLocal = await verifyAdminPassword(password);
+              if (!okLocal) {
+                throw fbErr instanceof Error
+                  ? fbErr
+                  : new Error('Falha ao autenticar administrador no Firebase Auth.');
+              }
+              throw new Error(
+                'Senha local válida, mas o Firebase Auth recusou o login do administrador. Verifique a senha da conta afesantos@hotmail.com no Firebase Console.'
+              );
+            }
+          }
+
           const ok = await verifyAdminPassword(password);
           if (!ok) {
             throw new Error('Senha de Administrador incorreta.');
@@ -260,6 +286,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             createdAt: new Date().toISOString(),
           };
           onAuthenticated(adminUser);
+          return;
+        }
+
+        if (isFirebaseConfigured() && cleanEmail.includes('@')) {
+          const fbUser = await signInWithEmailPassword(cleanEmail, password);
+          const user = registerGoogleUser(fbUser);
+          onAuthenticated(user);
           return;
         }
         const user = await loginManualUser(cleanEmail, password);
