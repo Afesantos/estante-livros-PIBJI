@@ -54,7 +54,7 @@ export function initPwaInstallListener(): void {
   });
 
   // Registra um Service Worker mínimo para liberar o prompt nativo no Android/Chrome
-  if ('serviceWorker' in navigator) {
+  if ('serviceWorker' in navigator && !import.meta.env.DEV) {
     const base = (import.meta.env.BASE_URL || '/estante-livros-PIBJI/').replace(/\/?$/, '/');
     window.addEventListener('load', () => {
       navigator.serviceWorker.register(`${base}sw.js`, { scope: base }).catch(() => {
