@@ -18,7 +18,7 @@ interface InstallAppBannerProps {
 }
 
 export const InstallAppBanner: React.FC<InstallAppBannerProps> = ({
-  delayMs = 8000,
+  delayMs = 1200,
   forceOpen = false,
   onCloseForceOpen,
 }) => {
@@ -35,6 +35,9 @@ export const InstallAppBanner: React.FC<InstallAppBannerProps> = ({
   useEffect(() => {
     const unsubscribe = subscribeInstallPrompt((prompt) => {
       setDeferredPrompt(prompt);
+      if (prompt && !installed && !isInstallDismissed()) {
+        setVisible(true);
+      }
     });
 
     const handleAppInstalled = () => {

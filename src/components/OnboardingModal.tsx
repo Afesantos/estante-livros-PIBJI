@@ -5,7 +5,7 @@ interface OnboardingModalProps {
   open: boolean;
   onStartRegister: () => void;
   onLoginExisting: () => void;
-  onSkip: () => void;
+  onSkip: (dontShowAgain?: boolean) => void;
 }
 
 interface OnboardingSlide {
@@ -42,6 +42,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   onSkip,
 }) => {
   const [slideIndex, setSlideIndex] = useState(0);
+  const [dontShowAgain, setDontShowAgain] = useState(false);
 
   if (!open) return null;
 
@@ -68,7 +69,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         <div className="flex items-center justify-end">
           <button
             type="button"
-            onClick={onSkip}
+            onClick={() => onSkip(dontShowAgain)}
             className="text-sm font-medium text-[#4B534E] hover:text-[#142B28] px-2 py-1 rounded-lg transition-colors cursor-pointer"
           >
             Pular
@@ -89,7 +90,6 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             <p className="text-xs text-[#6B726C]">Seu acervo pessoal</p>
           </div>
 
-          {/* Ilustração editorial minimalista (estante, poltrona e leitura) */}
           <div className="w-full max-w-[300px] rounded-3xl bg-[#F5EFE6]/80 border border-[#EAE1D3] p-4">
             <svg
               viewBox="0 0 300 180"
@@ -98,12 +98,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               aria-label="Ilustração de leitura numa estante acolhedora"
             >
               <ellipse cx="150" cy="162" rx="122" ry="12" fill="#ECE2D4" />
-              {/* Estante */}
               <rect x="92" y="22" width="108" height="122" rx="6" fill="#E9DEC9" stroke="#CBB79B" strokeWidth="1.5" />
               <line x1="92" y1="54" x2="200" y2="54" stroke="#CBB79B" strokeWidth="2.5" />
               <line x1="92" y1="88" x2="200" y2="88" stroke="#CBB79B" strokeWidth="2.5" />
               <line x1="92" y1="120" x2="200" y2="120" stroke="#CBB79B" strokeWidth="2.5" />
-              {/* Livros na estante */}
               <rect x="102" y="30" width="11" height="22" rx="2" fill="#C05A2C" />
               <rect x="115" y="33" width="10" height="19" rx="2" fill="#3B6E5C" />
               <rect x="127" y="28" width="13" height="24" rx="2" fill="#D4A373" />
@@ -112,31 +110,24 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               <rect x="104" y="64" width="14" height="22" rx="2" fill="#7D9B8A" />
               <rect x="120" y="67" width="11" height="19" rx="2" fill="#C97A57" />
               <rect x="150" y="63" width="15" height="23" rx="2" fill="#B68B65" />
-              {/* Candeeiro */}
               <line x1="72" y1="68" x2="72" y2="144" stroke="#9B866B" strokeWidth="3" />
               <path d="M54 70 L90 70 L82 48 L62 48 Z" fill="#E5C89B" />
-              {/* Poltrona esquerda */}
               <path d="M36 116 Q36 96 58 96 L84 96 Q102 96 102 116 L102 144 L36 144 Z" fill="#DFBE99" />
               <rect x="34" y="138" width="72" height="10" rx="4" fill="#C7A178" />
-              {/* Planta esquerda */}
               <path d="M22 146 L34 146 L37 160 L19 160 Z" fill="#C05A2C" />
               <path d="M28 146 Q18 126 24 114 Q32 128 28 146 Z" fill="#5F8D77" />
               <path d="M28 146 Q38 124 38 110 Q24 124 28 146 Z" fill="#46735E" />
-              {/* Leitora na cadeira verde */}
               <path d="M168 104 Q168 86 192 86 L236 86 Q254 86 254 104 L254 144 L168 144 Z" fill="#7EA695" />
               <circle cx="204" cy="76" r="12" fill="#E9B89B" />
               <path d="M192 74 Q203 58 218 72 Q212 75 192 74 Z" fill="#3D2B24" />
               <path d="M185 114 Q204 92 224 114 L228 144 L182 144 Z" fill="#C6653A" />
-              {/* Livro aberto no chão */}
               <path d="M126 154 Q138 148 150 154 Q162 148 174 154 L174 161 Q162 156 150 161 Q138 156 126 161 Z" fill="#FFFDF9" stroke="#CBB79B" strokeWidth="1.2" />
-              {/* Balões subtis */}
               <rect x="212" y="28" width="58" height="22" rx="10" fill="#FFFDF9" stroke="#E2D9C9" />
               <line x1="222" y1="36" x2="258" y2="36" stroke="#C05A2C" strokeWidth="2.5" strokeLinecap="round" />
               <line x1="222" y1="43" x2="246" y2="43" stroke="#CBB79B" strokeWidth="2.5" strokeLinecap="round" />
             </svg>
           </div>
 
-          {/* Título e descrição */}
           <div className="space-y-2.5 max-w-[330px]">
             <h2
               id="onboarding-title"
@@ -149,7 +140,6 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             </p>
           </div>
 
-          {/* Indicadores de página */}
           <div className="flex items-center justify-center gap-2 pt-1" role="tablist" aria-label="Etapas de apresentação">
             {SLIDES.map((s, idx) => (
               <button
@@ -167,8 +157,18 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           </div>
         </div>
 
-        {/* Rodapé: CTA principal + Já tenho uma conta • Entrar */}
-        <div className="space-y-4 pt-3">
+        {/* Rodapé: Não mostrar novamente + CTA principal + Entrar */}
+        <div className="space-y-3.5 pt-3">
+          <label className="flex items-center justify-center gap-2 text-xs text-[#4B534E] cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={dontShowAgain}
+              onChange={(e) => setDontShowAgain(e.target.checked)}
+              className="h-4 w-4 rounded border-[#D8CEBC] accent-[#C05A2C]"
+            />
+            <span>Não mostrar essa tela novamente</span>
+          </label>
+
           <button
             type="button"
             onClick={handlePrimaryAction}

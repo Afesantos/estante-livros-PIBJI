@@ -124,27 +124,18 @@ export function App() {
     if (stored.isAnonymous) return null;
     return stored;
   });
-  const [welcomeOpen, setWelcomeOpen] = useState<boolean>(true);
+  const WELCOME_DISMISS_KEY = 'ex-libris:welcome-dismissed:v1';
+  const [welcomeOpen, setWelcomeOpen] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(WELCOME_DISMISS_KEY) !== '1';
+    } catch {
+      return true;
+    }
+  });
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
-  const isReadOnly = !canUserWrite(currentUser);
-  useEffect(() => {
-    let active = true;
-    consumeGoogleRedirectResult()
-      .then((fbUser) => {
-        if (!active || !fbUser) return;
-        const registered = registerGoogleUser(fbUser);
-        const normalizedUser: UserProfile = {
-          ...registered,
-          isAnonymous: false,
-          provider: 'google',
-          role:
-            registered.email &&
-            registered.email.trim().toLowerCase() === 'afesantos@hotmail.com'
-              ? 'admin'
-              : registered.role,
-        };
         saveStoredUser(normalizedUser);
         setCurrentUser(normalizedUser);
+        setAuthModalOpen(false);
         showToast(`Bem-vindo, ${normalizedUser.name}!`);
       })
       .catch(() => {});
@@ -185,6 +176,7 @@ export function App() {
         saveStoredUser(normalizedUser);
         return normalizedUser;
       });
+      setAuthModalOpen(false);
     });
 
     return () => {
@@ -320,8 +312,7 @@ export function App() {
     }
     signOutUser();
     setCurrentUser(null);
-    setWelcomeOpen(true);
-    setAuthModalOpen(false);
+    setAuthModalOpen(true);
     setMenuOpen(false);
     showToast('Sessão encerrada com sucesso.');
   };
@@ -1452,7 +1443,14 @@ export function App() {
           setWelcomeOpen(false);
           setAuthModalOpen(true);
         }}
-        onSkip={() => {
+        onSkip={(dontShowAgain) => {
+          if (dontShowAgain) {
+            try {
+              window.localStorage.setItem(WELCOME_DISMISS_KEY, '1');
+            } catch {
+              // ignora falha de storage
+            }
+          }
           setWelcomeOpen(false);
           setAuthModalOpen(false);
           setCurrentUser((prev) => {
@@ -1516,7 +1514,7 @@ export function App() {
         !selectedBookId &&
         !duplicateUsbBook && (
           <InstallAppBanner
-            delayMs={8000}
+            delayMs={1200}
             forceOpen={installBannerOpen}
             onCloseForceOpen={() => setInstallBannerOpen(false)}
           />
