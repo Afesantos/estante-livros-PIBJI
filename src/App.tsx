@@ -924,7 +924,16 @@ const buildLoanWhatsAppUrl = ({
       showToast('Somente o criador da estante ou o Administrador pode deletá-la.', 'err');
       return;
     }
+    const booksInShelf = data.books.filter((b) => b.shelfId === shelfId);
+    if (booksInShelf.length > 0) {
+      showToast(
+        `Esta estante possui ${booksInShelf.length} ${booksInShelf.length === 1 ? 'livro' : 'livros'}. Mova ou exclua-os antes de remover a estante.`,
+        'err'
+      );
+      return;
+    }
     removeShelfOwner(shelfId);
+    setSharedShelfIds((prev) => prev.filter((id) => id !== shelfId));
     setData((prev) => ({
       ...prev,
       shelves: prev.shelves.filter((s) => s.id !== shelfId),
@@ -969,6 +978,11 @@ const buildLoanWhatsAppUrl = ({
   }) => {
     const targetBook = data.books.find((b) => b.id === payload.bookId);
     if (!assertCanManageShelf(targetBook?.shelfId, 'emprestar livros desta estante')) return;
+    const alreadyLoaned = data.loans.some((l) => l.bookId === payload.bookId && !l.returnedAt);
+    if (alreadyLoaned) {
+      showToast('Este exemplar já possui um empréstimo em aberto.', 'err');
+      return;
+    }
     const loan: LoanRecord = {
       id: createId('ln'),
       ...payload,
@@ -1067,10 +1081,17 @@ const buildLoanWhatsAppUrl = ({
       shelves: data.shelves,
       loans: [],
     };
+    data.books.forEach((b) => removeBookOwnerInfo(b.id));
     await clearAllLibraryData(emptyData);
     setData(emptyData);
     setSelectedBookId(null);
     setHighlightedBookId(null);
+    setSharedShelfIds([]);
+    try {
+      window.localStorage.removeItem(SHARED_SHELVES_KEY);
+    } catch {
+      // ignora falha de storage
+    }
     showToast('Todos os dados foram limpos.');
   };
 
@@ -1453,6 +1474,8 @@ const buildLoanWhatsAppUrl = ({
             onLocateBook={handleLocateBook}
           
         onRequestWhatsApp={handleRequestLoanViaWhatsApp}
+      
+        onDeleteLoan={handleDeleteLoan}
       />
         )}
 
