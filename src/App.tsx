@@ -225,88 +225,7 @@ export function App() {
     }
   }, [currentUser]);
 
-  useEffect(() => {
-    if (!currentUser || currentUser.isAnonymous) return;
-    const userKey = currentUser.uid || currentUser.email || 'default';
-    const seenKey = `ex-libris:first-open-seen:${userKey}`;
-    try {
-      if (window.localStorage.getItem(seenKey) === '1') return;
-      window.localStorage.setItem(seenKey, '1');
-    } catch {
-      // ignora falha de storage
-    }
 
-    setData((prev) => {
-      const hasDemoShelf = prev.shelves.some(
-        (s) => s.id === DEMO_SHELF_ID || s.name.trim().toLowerCase() === DEMO_SHELF_NAME.toLowerCase()
-      );
-      if (hasDemoShelf) return prev;
-      const demoShelf = {
-        id: DEMO_SHELF_ID,
-        name: DEMO_SHELF_NAME,
-        description: 'Estante padrão disponível para visualização do visitante anônimo.',
-        color: '#24473A',
-        capacity: 100,
-        createdAt: new Date().toISOString(),
-      } as (typeof prev.shelves)[number];
-      return {
-        ...prev,
-        shelves: [demoShelf, ...prev.shelves],
-      };
-    });
-
-    setSharedShelfIds((prev) => (prev.includes(DEMO_SHELF_ID) ? prev : [...prev, DEMO_SHELF_ID]));
-  }, [currentUser]);
-
-
-
-
-  const DEMO_SHELF_ID = 'shelf_demo_anonimo';
-  const DEMO_SHELF_NAME = 'Estante de Demonstração';
-const buildLoanWhatsAppUrl = ({
-  borrowerName,
-  borrowerPhone,
-  bookTitle,
-  dueDate,
-  ownerName,
-}: {
-  borrowerName: string;
-  borrowerPhone?: string;
-  bookTitle: string;
-  dueDate?: string;
-  ownerName?: string;
-}): string | null => {
-  const digits = (borrowerPhone || '').replace(/\D/g, '');
-  if (!digits) return null;
-  const phone = digits.length === 10 || digits.length === 11 ? `55${digits}` : digits;
-  const dueText = dueDate ? ` com previsão de devolução em ${dueDate}` : '';
-  const sender = ownerName ? ` — ${ownerName} (Ex Libris)` : ' — Ex Libris';
-  const text =
-    `Olá, ${borrowerName}!\n\n` +
-    `Passando para lembrar sobre o livro "${bookTitle}" que está emprestado com você${dueText}.\n\n` +
-    `Quando puder, me avise para combinarmos a devolução. Obrigado!${sender}`;
-  return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
-};
-
-  const handleRequestLoanViaWhatsApp = (loan: {
-    borrowerName?: string;
-    borrowerPhone?: string;
-    bookTitle?: string;
-    dueDate?: string;
-  }) => {
-    const url = buildLoanWhatsAppUrl({
-      borrowerName: loan.borrowerName || 'leitor',
-      borrowerPhone: loan.borrowerPhone,
-      bookTitle: loan.bookTitle || 'livro',
-      dueDate: loan.dueDate,
-      ownerName: currentUser?.name,
-    });
-    if (!url) {
-      showToast('Cadastre o telefone/WhatsApp de quem pegou o livro para enviar a solicitação.', 'err');
-      return;
-    }
-    window.open(url, '_blank', 'noopener,noreferrer');
-  };
 
   const SHELF_OWNERS_KEY = 'ex-libris:shelf-owners:v1';
   const [shelfOwners, setShelfOwners] = useState<Record<string, string>>(() => {
@@ -519,21 +438,7 @@ const buildLoanWhatsAppUrl = ({
 
   const visibleShelves = useMemo(() => {
     if (currentUser?.isAnonymous) {
-      const filtered = data.shelves.filter(
-        (s) => sharedShelfIds.includes(s.id) || s.id === DEMO_SHELF_ID
-      );
-      if (filtered.some((s) => s.id === DEMO_SHELF_ID)) {
-        return filtered;
-      }
-      const fallbackDemoShelf = {
-        id: DEMO_SHELF_ID,
-        name: DEMO_SHELF_NAME,
-        description: 'Estante padrão disponível para visualização do visitante anônimo.',
-        color: '#24473A',
-        capacity: 100,
-        createdAt: new Date().toISOString(),
-      } as (typeof data.shelves)[number];
-      return [fallbackDemoShelf, ...filtered];
+      return data.shelves.filter((s) => sharedShelfIds.includes(s.id));
     }
     return data.shelves;
   }, [currentUser, data.shelves, sharedShelfIds]);
@@ -665,27 +570,10 @@ const buildLoanWhatsAppUrl = ({
       }
     }
     if (existingId) {
-      const ownerInfo = buildOwnerFromUser(currentUser);
       setData((prev) => ({
         ...prev,
-        books: prev.books.map((b) => {
-          if (b.id !== existingId) return b;
-          const preservedOwner =
-            (b as Book & { ownerId?: string; ownerName?: string; ownerEmail?: string }).ownerId
-              ? {}
-              : ownerInfo
-                ? {
-                    ownerId: ownerInfo.ownerId,
-                    ownerName: ownerInfo.ownerName,
-                    ownerEmail: ownerInfo.ownerEmail,
-                  }
-                : {};
-          return { ...b, ...bookData, ...preservedOwner };
-        }),
+        books: prev.books.map((b) => (b.id === existingId ? { ...b, ...bookData } : b)),
       }));
-      if (ownerInfo) {
-        saveBookOwnerInfo(existingId, ownerInfo);
-      }
       showToast(`“${bookData.title}” atualizado.`);
     } else {
       const count = Math.max(1, Math.min(50, Math.floor(quantity || 1)));
@@ -924,16 +812,7 @@ const buildLoanWhatsAppUrl = ({
       showToast('Somente o criador da estante ou o Administrador pode deletá-la.', 'err');
       return;
     }
-    const booksInShelf = data.books.filter((b) => b.shelfId === shelfId);
-    if (booksInShelf.length > 0) {
-      showToast(
-        `Esta estante possui ${booksInShelf.length} ${booksInShelf.length === 1 ? 'livro' : 'livros'}. Mova ou exclua-os antes de remover a estante.`,
-        'err'
-      );
-      return;
-    }
     removeShelfOwner(shelfId);
-    setSharedShelfIds((prev) => prev.filter((id) => id !== shelfId));
     setData((prev) => ({
       ...prev,
       shelves: prev.shelves.filter((s) => s.id !== shelfId),
@@ -978,11 +857,6 @@ const buildLoanWhatsAppUrl = ({
   }) => {
     const targetBook = data.books.find((b) => b.id === payload.bookId);
     if (!assertCanManageShelf(targetBook?.shelfId, 'emprestar livros desta estante')) return;
-    const alreadyLoaned = data.loans.some((l) => l.bookId === payload.bookId && !l.returnedAt);
-    if (alreadyLoaned) {
-      showToast('Este exemplar já possui um empréstimo em aberto.', 'err');
-      return;
-    }
     const loan: LoanRecord = {
       id: createId('ln'),
       ...payload,
@@ -1081,17 +955,10 @@ const buildLoanWhatsAppUrl = ({
       shelves: data.shelves,
       loans: [],
     };
-    data.books.forEach((b) => removeBookOwnerInfo(b.id));
     await clearAllLibraryData(emptyData);
     setData(emptyData);
     setSelectedBookId(null);
     setHighlightedBookId(null);
-    setSharedShelfIds([]);
-    try {
-      window.localStorage.removeItem(SHARED_SHELVES_KEY);
-    } catch {
-      // ignora falha de storage
-    }
     showToast('Todos os dados foram limpos.');
   };
 
@@ -1472,11 +1339,7 @@ const buildLoanWhatsAppUrl = ({
             }}
             onSelectBook={(b) => setSelectedBookId(b.id)}
             onLocateBook={handleLocateBook}
-          
-        onRequestWhatsApp={handleRequestLoanViaWhatsApp}
-      
-        onDeleteLoan={handleDeleteLoan}
-      />
+          />
         )}
 
         {activeTab === 'etiquetas' && (
@@ -1572,8 +1435,6 @@ const buildLoanWhatsAppUrl = ({
         }}
         onReturnLoan={handleReturnLoan}
         onGenerateLabel={handleGenerateLabelForBook}
-        ownerProfiles={ownerProfiles}
-        currentUserId={currentUser?.uid}
       />
 
       <LendModal
