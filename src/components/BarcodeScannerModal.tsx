@@ -140,7 +140,11 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       setLookupFailed(false);
       setLookupSource('');
       setLookupStatusMsg(`Consultando Google Books e OpenLibrary para ISBN ${cleaned}...`);
-      onBookDetectedRef.current(cleaned);
+      try {
+        onBookDetectedRef.current(cleaned);
+      } catch {
+        // Não permitir que erro no componente pai trave o modal de busca
+      }
 
       const already = existingBooksRef.current.some(
         (b) => normalizeIsbn(b.isbn || '') === cleaned
@@ -155,7 +159,15 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       };
 
       try {
-        const meta = await lookupIsbnMetadata(cleaned, { bypassCache });
+        let uiTimer: number | undefined;
+        const meta = await Promise.race([
+          lookupIsbnMetadata(cleaned, { bypassCache }),
+          new Promise<null>((resolve) => {
+            uiTimer = window.setTimeout(() => resolve(null), 5000);
+          }),
+        ]).finally(() => {
+          if (uiTimer !== undefined) window.clearTimeout(uiTimer);
+        });
         if (meta) {
           info = {
             isbn: cleaned,
@@ -179,14 +191,14 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       } catch {
         setLookupFailed(true);
         setLookupStatusMsg('Falha de rede ao consultar o ISBN na internet.');
+      } finally {
+        setDetected(info);
+        setEditTitle(info.title);
+        setEditAuthor(info.author);
+        setTags(info.category ? [info.category] : ['Acervo']);
+        setLookingUp(false);
+        setStep('detected');
       }
-
-      setDetected(info);
-      setEditTitle(info.title);
-      setEditAuthor(info.author);
-      setTags(info.category ? [info.category] : ['Clássicos']);
-      setStep('detected');
-      setLookingUp(false);
     },
     [stopCamera]
   );

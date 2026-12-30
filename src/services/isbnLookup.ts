@@ -226,19 +226,35 @@ export const lookupIsbnMetadata = async (isbn: string, options?: { bypassCache?:
   }
   }
 
+  const HARD_TIMEOUT_MS = 4500;
+  let hardTimer: number | undefined;
   try {
-    const result = await Promise.any([
-      lookupFromGoogleBooks(normalized),
-      lookupFromOpenLibrary(normalized),
-      lookupFromOpenLibrarySearch(normalized),
+    const result = await Promise.race<IsbnBookMetadata | null>([
+      Promise.any([
+        lookupFromGoogleBooks(normalized),
+        lookupFromOpenLibrary(normalized),
+        lookupFromOpenLibrarySearch(normalized),
+      ]),
+      new Promise<null>((resolve) => {
+        hardTimer = window.setTimeout(() => resolve(null), HARD_TIMEOUT_MS);
+      }),
     ]);
-    memoryCache.set(normalized, result);
-    writePersistentCache(normalized, result);
-    return result;
+    if (result) {
+      memoryCache.set(normalized, result);
+      writePersistentCache(normalized, result);
+      return result;
+    }
+    memoryCache.set(normalized, null);
+    writePersistentCache(normalized, null);
+    return null;
   } catch {
     memoryCache.set(normalized, null);
     writePersistentCache(normalized, null);
     return null;
+  } finally {
+    if (hardTimer !== undefined) {
+      window.clearTimeout(hardTimer);
+    }
   }
 };
 
