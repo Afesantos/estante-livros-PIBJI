@@ -237,6 +237,10 @@ export function App() {
     }
 
     setData((prev) => {
+      const hasRealShelf = prev.shelves.some(
+        (s) => s.id !== DEMO_SHELF_ID && s.name.trim().toLowerCase() !== DEMO_SHELF_NAME.toLowerCase()
+      );
+      if (hasRealShelf) return prev;
       const hasDemoShelf = prev.shelves.some(
         (s) => s.id === DEMO_SHELF_ID || s.name.trim().toLowerCase() === DEMO_SHELF_NAME.toLowerCase()
       );
@@ -572,7 +576,16 @@ const buildLoanWhatsAppUrl = ({
       return [fallbackDemoShelf, ...filtered];
     }
     const deletedSet = new Set(deletedShelfIds);
-    return data.shelves.filter((s) => !deletedSet.has(s.id));
+    const activeShelves = data.shelves.filter((s) => !deletedSet.has(s.id));
+    const hasRealShelf = activeShelves.some(
+      (s) => s.id !== DEMO_SHELF_ID && s.name.trim().toLowerCase() !== DEMO_SHELF_NAME.toLowerCase()
+    );
+    if (hasRealShelf) {
+      return activeShelves.filter(
+        (s) => s.id !== DEMO_SHELF_ID && s.name.trim().toLowerCase() !== DEMO_SHELF_NAME.toLowerCase()
+      );
+    }
+    return activeShelves;
   }, [currentUser, data.shelves, sharedShelfIds, deletedShelfIds]);
 
   const visibleShelfIds = useMemo(
@@ -923,7 +936,12 @@ const buildLoanWhatsAppUrl = ({
       }
       setData((prev) => ({
         ...prev,
-        shelves: [...prev.shelves, newShelf],
+        shelves: [
+          ...prev.shelves.filter(
+            (s) => s.id !== DEMO_SHELF_ID && s.name.trim().toLowerCase() !== DEMO_SHELF_NAME.toLowerCase()
+          ),
+          newShelf,
+        ],
       }));
       showToast(`Estante “${newShelf.name}” criada!`);
     }
@@ -944,7 +962,12 @@ const buildLoanWhatsAppUrl = ({
     }
     setData((prev) => ({
       ...prev,
-      shelves: [...prev.shelves, newShelf],
+      shelves: [
+        ...prev.shelves.filter(
+          (s) => s.id !== DEMO_SHELF_ID && s.name.trim().toLowerCase() !== DEMO_SHELF_NAME.toLowerCase()
+        ),
+        newShelf,
+      ],
     }));
     showToast(`Estante “${newShelf.name}” criada e selecionada!`);
     return newShelf;
