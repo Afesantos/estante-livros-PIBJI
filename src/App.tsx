@@ -128,13 +128,27 @@ export function App() {
     return stored;
   });
   const WELCOME_DISMISS_KEY = 'ex-libris:welcome-dismissed:v1';
-  const [welcomeOpen, setWelcomeOpen] = useState<boolean>(() => {
+  const [showWelcomeOnStart, setShowWelcomeOnStart] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem(WELCOME_DISMISS_KEY) !== '1';
     } catch {
       return true;
     }
   });
+  const [welcomeOpen, setWelcomeOpen] = useState<boolean>(showWelcomeOnStart);
+
+  const handleToggleShowWelcome = (show: boolean) => {
+    setShowWelcomeOnStart(show);
+    try {
+      if (show) {
+        window.localStorage.removeItem(WELCOME_DISMISS_KEY);
+      } else {
+        window.localStorage.setItem(WELCOME_DISMISS_KEY, '1');
+      }
+    } catch {
+      // ignora falha de storage
+    }
+  };
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
   const isReadOnly = !canUserWrite(currentUser);
   useEffect(() => {
@@ -1447,6 +1461,12 @@ export function App() {
         userShelves={userShelvesForSettings}
         onToggleShelfSharing={handleToggleShelfSharing}
         onOpenAuth={() => setAuthModalOpen(true)}
+        showWelcomeOnStart={showWelcomeOnStart}
+        onToggleShowWelcome={handleToggleShowWelcome}
+        onPreviewWelcome={() => {
+          setSettingsOpen(false);
+          setWelcomeOpen(true);
+        }}
       />
 
       <HelpCenterModal
@@ -1470,11 +1490,7 @@ export function App() {
         }}
         onSkip={(dontShowAgain) => {
           if (dontShowAgain) {
-            try {
-              window.localStorage.setItem(WELCOME_DISMISS_KEY, '1');
-            } catch {
-              // ignora falha de storage
-            }
+            handleToggleShowWelcome(false);
           }
           setWelcomeOpen(false);
           setAuthModalOpen(false);
