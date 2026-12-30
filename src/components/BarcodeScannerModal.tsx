@@ -361,7 +361,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
               >
                 <ArrowLeft className="w-5 h-5" />
               </button>
-              <h1 className="text-base sm:text-lg font-semibold tracking-tight">
+              <h1 className="m3-title-md tracking-tight">
                 Escanear Código de Barras
               </h1>
             </div>
@@ -490,7 +490,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
 
           <div className="bg-[#FAF6F1] text-[#1D221F] rounded-t-[28px] px-5 pt-5 pb-6 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-[#111512]">Livro Encontrado!</h2>
+              <h2 className="m3-title-lg text-[#111512]">Livro Encontrado!</h2>
               <button
                 type="button"
                 onClick={onClose}
@@ -532,7 +532,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
               </div>
             </div>
 
-            <p className="text-xs text-[#4B534E] flex items-center gap-1.5">
+            <p className="m3-body-sm text-[#4B534E] flex items-center gap-1.5">
               <BookOpen className="w-3.5 h-3.5 text-[#24473A]" />
               {detected.alreadyInLibrary
                 ? 'Este livro já consta no seu acervo.'
@@ -543,7 +543,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
               <button
                 type="button"
                 onClick={() => setStep('catalog')}
-                className="w-full rounded-full bg-[#C05A2C] hover:bg-[#A64A21] text-white text-sm font-semibold py-3.5 shadow-sm cursor-pointer"
+                className="w-full rounded-full bg-[#C05A2C] hover:bg-[#A64A21] text-white m3-label-lg py-3.5 shadow-sm cursor-pointer"
               >
                 Continuar e Adicionar
               </button>
@@ -553,7 +553,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                   setDetected(null);
                   setStep('camera');
                 }}
-                className="w-full rounded-full border border-[#D8CEBC] bg-white hover:bg-[#EFE9DE] text-[#1D221F] text-sm font-semibold py-3 cursor-pointer"
+                className="w-full rounded-full border border-[#D8CEBC] bg-white hover:bg-[#EFE9DE] text-[#1D221F] m3-label-lg py-3 cursor-pointer"
               >
                 Escanear outro livro
               </button>
@@ -575,7 +575,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
               <ArrowLeft className="w-5 h-5" />
             </button>
             <div className="leading-tight">
-              <h2 className="text-base font-bold text-[#111512]">Adicionar ao Acervo</h2>
+              <h2 className="m3-title-md text-[#111512]">Adicionar ao Acervo</h2>
               <p className="text-xs text-[#767E78]">Concluindo cadastro</p>
             </div>
           </header>
@@ -613,7 +613,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
 
             {/* Shelf Select */}
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-[#4B534E]">Selecione a Estante</label>
+              <label className="m3-label-md text-[#4B534E]">Selecione a Estante</label>
               <select
                 value={selectedShelfId}
                 onChange={(e) => setSelectedShelfId(e.target.value)}
@@ -629,7 +629,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
 
             {/* Reading Status */}
             <div className="space-y-2">
-              <p className="text-xs font-semibold text-[#4B534E]">Status de Leitura</p>
+              <p className="m3-label-md text-[#4B534E]">Status de Leitura</p>
               <div className="grid grid-cols-3 gap-2">
                 {(
                   [
@@ -656,7 +656,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
 
             {/* Tags */}
             <div className="space-y-2">
-              <p className="text-xs font-semibold text-[#4B534E]">Marcadores / Etiquetas</p>
+              <p className="m3-label-md text-[#4B534E]">Marcadores / Etiquetas</p>
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"

@@ -138,7 +138,7 @@ export const InstallAppBanner: React.FC<InstallAppBannerProps> = ({
 
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-2">
-              <h2 id="install-banner-title" className="font-display text-lg font-semibold text-[#1E3A2F]">
+              <h2 id="install-banner-title" className="m3-title-lg text-[#1E3A2F]">
                 Instale o Ex Libris
               </h2>
               <button
@@ -157,7 +157,7 @@ export const InstallAppBanner: React.FC<InstallAppBannerProps> = ({
                 <span>Este aplicativo já está instalado neste dispositivo.</span>
               </div>
             ) : (
-              <p className="mt-1 text-sm leading-relaxed text-[#4B534E]">
+              <p className="mt-1 m3-body-md text-[#4B534E]">
                 Adicione o Ex Libris à tela inicial para abrir mais rápido e acessar suas estantes com praticidade.
               </p>
             )}

@@ -59,8 +59,10 @@ import { LendModal } from './components/LendModal';
 import { SettingsModal } from './components/SettingsModal';
 import { HelpCenterModal } from './components/HelpCenterModal';
 import { InstallAppBanner, isAppAlreadyInstalled } from './components/InstallAppBanner';
+import './styles/m3-typography.css';
 import { AuthModal } from './components/AuthModal';
 import { OnboardingModal } from './components/OnboardingModal';
+import { IsbnLookupStatusBanner, type IsbnLookupStatus } from './components/IsbnLookupStatusBanner';
 import { SharedShelvesBanner } from './components/SharedShelvesBanner';
 import {
   canCreateShelf,

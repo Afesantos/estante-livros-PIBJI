@@ -84,7 +84,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               alt="Logo Ex Libris"
               className="w-14 h-14 rounded-2xl object-cover border border-[#E2D9C9] bg-[#24473A] shadow-xs"
             />
-            <h1 className="font-display text-2xl font-bold text-[#142B28] tracking-tight">
+            <h1 className="m3-title-lg font-bold text-[#142B28] tracking-tight">
               Ex Libris
             </h1>
             <p className="text-xs text-[#6B726C]">Seu acervo pessoal</p>
@@ -131,11 +131,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           <div className="space-y-2.5 max-w-[330px]">
             <h2
               id="onboarding-title"
-              className="text-[24px] leading-snug font-bold text-[#111512] tracking-tight"
+              className="m3-title-lg font-bold text-[#111512] tracking-tight"
             >
               {currentSlide.title}
             </h2>
-            <p className="text-sm text-[#4B534E] leading-relaxed">
+            <p className="m3-body-md text-[#4B534E] leading-relaxed">
               {currentSlide.description}
             </p>
           </div>
@@ -172,7 +172,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           <button
             type="button"
             onClick={handlePrimaryAction}
-            className="w-full py-3.5 px-5 rounded-full bg-[#C05A2C] hover:bg-[#A64A21] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
+            className="w-full py-3.5 px-5 rounded-full bg-[#C05A2C] hover:bg-[#A64A21] text-white m3-label-lg inline-flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
           >
             <span>{slideIndex < SLIDES.length - 1 ? 'Próximo' : 'Começar agora'}</span>
             <ArrowRight className="w-4 h-4" />
