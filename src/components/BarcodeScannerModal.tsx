@@ -1,310 +1,727 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { X, Flashlight, CameraOff, Loader2, BookOpen } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  Zap,
+  Keyboard,
+  Check,
+  BookOpen,
+  X,
+  Plus,
+  Camera,
+  Sparkles,
+} from 'lucide-react';
+import { BookItem, Bookshelf, ReadingStatus } from '../types';
+import { lookupIsbnMetadata, normalizeIsbn } from '../services/isbnLookup';
+
+interface ScannerPayload {
+  title: string;
+  author: string;
+  isbn: string;
+  publisher?: string;
+  year?: number;
+  pages?: number;
+  coverUrl?: string;
+  shelfId: string;
+  status: ReadingStatus;
+  tags: string[];
+  availableForLoan: boolean;
+  notes?: string;
+}
 
 interface BarcodeScannerModalProps {
   open: boolean;
   onClose: () => void;
-  onDetected: (code: string) => void;
+  shelves: Bookshelf[];
+  existingBooks?: BookItem[];
+  onBookDetected: (isbn: string) => void;
+  onSaveCatalogedBook?: (payload: ScannerPayload) => Promise<void> | void;
+  onToast?: (msg: string, kind?: 'ok' | 'err') => void;
 }
 
-/**
- * Scanner de ISBN / código de barras com início imediato da câmera,
- * tela de "Consultando ISBN..." logo após a leitura e encerramento seguro.
- */
+type ScanStep = 'camera' | 'detected' | 'catalog';
+
+interface DetectedBookInfo {
+  isbn: string;
+  title: string;
+  author: string;
+  subtitle?: string;
+  publisher?: string;
+  year?: number;
+  pages?: number;
+  coverUrl?: string;
+  category?: string;
+  alreadyInLibrary: boolean;
+}
+
+const DEFAULT_TAGS = ['Literatura Brasileira', 'Clássicos', 'Humanidades'];
+
 export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   open,
   onClose,
-  onDetected,
+  shelves,
+  existingBooks = [],
+  onBookDetected,
+  onSaveCatalogedBook,
+  onToast,
 }) => {
+  const [step, setStep] = useState<ScanStep>('camera');
+  const [torchOn, setTorchOn] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualIsbn, setManualIsbn] = useState('');
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [lookingUp, setLookingUp] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const [detected, setDetected] = useState<DetectedBookInfo | null>(null);
+
+  // Step 3 catalog fields
+  const [selectedShelfId, setSelectedShelfId] = useState<string>('');
+  const [readingStatus, setReadingStatus] = useState<ReadingStatus>('nao_lido');
+  const [tags, setTags] = useState<string[]>(['Clássicos']);
+  const [newTagInput, setNewTagInput] = useState('');
+  const [addingTag, setAddingTag] = useState(false);
+  const [availableForLoan, setAvailableForLoan] = useState(false);
+  const [editTitle, setEditTitle] = useState('');
+  const [editAuthor, setEditAuthor] = useState('');
+
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const rafRef = useRef<number | null>(null);
-  const detectedRef = useRef(false);
-  const onDetectedRef = useRef(onDetected);
-  const onCloseRef = useRef(onClose);
+  const scanTimerRef = useRef<number | null>(null);
+  const handledRef = useRef(false);
 
-  const [torchOn, setTorchOn] = useState(false);
-  const [torchSupported, setTorchSupported] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [detectedCode, setDetectedCode] = useState<string | null>(null);
-
-  onDetectedRef.current = onDetected;
-  onCloseRef.current = onClose;
-
-  const stopCamera = () => {
-    if (rafRef.current !== null) {
-      window.cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
+  const stopCamera = useCallback(() => {
+    if (scanTimerRef.current) {
+      window.clearInterval(scanTimerRef.current);
+      scanTimerRef.current = null;
     }
-    const stream = streamRef.current;
-    streamRef.current = null;
-    if (stream) {
-      stream.getTracks().forEach((track) => {
-        try {
-          track.stop();
-        } catch {
-          // Ignora
-        }
-      });
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
     }
-    if (videoRef.current) {
+  }, []);
+
+  const processIsbnCode = useCallback(
+    async (rawCode: string) => {
+      if (handledRef.current) return;
+      const cleaned = normalizeIsbn(rawCode);
+      if (!cleaned) return;
+      handledRef.current = true;
+      stopCamera();
+      setLookingUp(true);
+      onBookDetected(cleaned);
+
+      const already = existingBooks.some(
+        (b) => normalizeIsbn(b.isbn || '') === cleaned
+      );
+
+      let info: DetectedBookInfo = {
+        isbn: cleaned,
+        title: `Livro ISBN ${cleaned}`,
+        author: 'Autor não informado',
+        category: 'Acervo',
+        alreadyInLibrary: already,
+      };
+
       try {
-        videoRef.current.pause();
+        const meta = await lookupIsbnMetadata(cleaned);
+        if (meta) {
+          info = {
+            isbn: cleaned,
+            title: meta.title || info.title,
+            author: meta.author || info.author,
+            subtitle: meta.subtitle,
+            publisher: meta.publisher,
+            year: meta.year,
+            pages: meta.pages,
+            coverUrl: meta.coverUrl,
+            category: meta.categories?.[0] || 'Clássicos',
+            alreadyInLibrary: already,
+          };
+        }
       } catch {
-        // Ignora
+        // Fallback silencioso
       }
-      videoRef.current.srcObject = null;
-    }
-    setTorchOn(false);
-  };
 
-  const toggleTorch = async () => {
-    const stream = streamRef.current;
-    if (!stream) return;
-    const track = stream.getVideoTracks()[0] as (MediaStreamTrack & {
-      applyConstraints?: (c: Record<string, unknown>) => Promise<void>;
-    }) | undefined;
-    if (!track?.applyConstraints) return;
-    try {
-      const next = !torchOn;
-      await track.applyConstraints({ advanced: [{ torch: next }] });
-      setTorchOn(next);
-    } catch {
-      // Ignora caso o dispositivo não suporte lanterna via WebRTC
-    }
-  };
+      setDetected(info);
+      setEditTitle(info.title);
+      setEditAuthor(info.author);
+      setTags(info.category ? [info.category] : ['Clássicos']);
+      setStep('detected');
+      setLookingUp(false);
+    },
+    [existingBooks, onBookDetected, stopCamera]
+  );
 
   useEffect(() => {
     if (!open) {
       stopCamera();
-      setDetectedCode(null);
+      setStep('camera');
+      setDetected(null);
+      setManualOpen(false);
+      setManualIsbn('');
+      setCameraError(null);
+      handledRef.current = false;
       return;
     }
 
-    detectedRef.current = false;
-    setDetectedCode(null);
-    setErrorMsg(null);
+    setSelectedShelfId((prev) => prev || shelves[0]?.id || 'shelf_a');
+    if (step !== 'camera') return;
+
+    handledRef.current = false;
     let cancelled = false;
 
-    const handleFoundCode = (cleaned: string) => {
-      if (detectedRef.current || cancelled) return;
-      detectedRef.current = true;
-      stopCamera();
-      setDetectedCode(cleaned);
-
-      // Notifica o pai logo após a leitura e fecha o scanner em seguida
-      window.setTimeout(() => {
-        if (!cancelled) {
-          try {
-            onDetectedRef.current(cleaned);
-          } finally {
-            window.setTimeout(() => {
-              if (!cancelled) {
-                setDetectedCode(null);
-                onCloseRef.current();
-              }
-            }, 400);
-          }
-        }
-      }, 150);
-    };
-
-    const startImmediate = async () => {
+    const startCamera = async () => {
+      setCameraError(null);
       if (!navigator.mediaDevices?.getUserMedia) {
-        setErrorMsg('Câmera não disponível neste navegador.');
+        setCameraError('Câmera indisponível neste navegador. Use "Digitar ISBN".');
         return;
       }
 
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
           audio: false,
-          video: {
-            facingMode: { ideal: 'environment' },
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
-          },
         });
-
-        if (cancelled || detectedRef.current) {
-          stream.getTracks().forEach((t) => {
-            try {
-              t.stop();
-            } catch {
-              // Ignora
-            }
-          });
+        if (cancelled) {
+          stream.getTracks().forEach((t) => t.stop());
           return;
         }
-
         streamRef.current = stream;
-        const video = videoRef.current;
-        if (video) {
-          video.srcObject = stream;
-          video.setAttribute('playsinline', 'true');
-          await video.play().catch(() => {});
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play().catch(() => {});
         }
 
-        const track = stream.getVideoTracks()[0] as (MediaStreamTrack & {
-          getCapabilities?: () => Record<string, unknown>;
-        }) | undefined;
-        const caps = track?.getCapabilities?.();
-        setTorchSupported(Boolean(caps && 'torch' in caps));
+        const BarcodeDetectorCtor = (
+          window as unknown as {
+            BarcodeDetector?: new (opts?: { formats?: string[] }) => {
+              detect: (source: HTMLVideoElement) => Promise<Array<{ rawValue?: string }>>;
+            };
+          }
+        ).BarcodeDetector;
 
-        const BarcodeDetectorCtor = (window as unknown as {
-          BarcodeDetector?: new (opts?: { formats?: string[] }) => {
-            detect: (src: HTMLVideoElement) => Promise<Array<{ rawValue?: string }>>;
-          };
-        }).BarcodeDetector;
-
-        if (!BarcodeDetectorCtor) {
-          return;
-        }
-
-        const detector = new BarcodeDetectorCtor({
-          formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'],
-        });
-
-        let busy = false;
-
-        const scanFrame = async () => {
-          if (cancelled || detectedRef.current) return;
-          const el = videoRef.current;
-          if (!busy && el && el.readyState >= 2) {
-            busy = true;
+        if (BarcodeDetectorCtor) {
+          const detector = new BarcodeDetectorCtor({
+            formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'],
+          });
+          scanTimerRef.current = window.setInterval(async () => {
+            if (!videoRef.current || handledRef.current) return;
             try {
-              const codes = await detector.detect(el);
+              const codes = await detector.detect(videoRef.current);
               const match = codes.find((c) => {
-                const digits = (c.rawValue || '').replace(/\D/g, '');
+                const digits = (c.rawValue || '').replace(/[^0-9Xx]/g, '');
                 return digits.length === 10 || digits.length === 13;
               });
-              if (match?.rawValue && !detectedRef.current) {
-                const cleaned = match.rawValue.replace(/\D/g, '');
-                busy = false;
-                handleFoundCode(cleaned);
-                return;
+              if (match?.rawValue) {
+                void processIsbnCode(match.rawValue);
               }
             } catch {
-              // Continua tentando no próximo frame
-            } finally {
-              busy = false;
+              // Ignora frame inválido
             }
-          }
-          if (!cancelled && !detectedRef.current) {
-            rafRef.current = window.requestAnimationFrame(scanFrame);
-          }
-        };
-
-        rafRef.current = window.requestAnimationFrame(scanFrame);
-      } catch (err) {
-        if (cancelled) return;
-        setErrorMsg(
-          err instanceof Error ? err.message : 'Não foi possível acessar a câmera.'
-        );
+          }, 450);
+        }
+      } catch {
+        if (!cancelled) {
+          setCameraError(
+            'Não foi possível acessar a câmera. Verifique a permissão ou toque em "Digitar ISBN".'
+          );
+        }
       }
     };
 
-    startImmediate();
+    void startCamera();
 
     return () => {
       cancelled = true;
       stopCamera();
     };
-  }, [open]);
+  }, [open, step, shelves, processIsbnCode, stopCamera]);
+
+  const toggleTorch = async () => {
+    const next = !torchOn;
+    setTorchOn(next);
+    const track = streamRef.current?.getVideoTracks?.()[0];
+    if (track && 'applyConstraints' in track) {
+      try {
+        await (track as MediaStreamTrack & {
+          applyConstraints: (c: Record<string, unknown>) => Promise<void>;
+        }).applyConstraints({ advanced: [{ torch: next }] });
+      } catch {
+        onToast?.('Lanterna não suportada neste aparelho.', 'err');
+      }
+    }
+  };
+
+  const handleManualSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = normalizeIsbn(manualIsbn);
+    if (!cleaned) {
+      onToast?.('Informe um ISBN-10 ou ISBN-13 válido.', 'err');
+      return;
+    }
+    setManualOpen(false);
+    void processIsbnCode(cleaned);
+  };
+
+  const handleAddTag = () => {
+    const clean = newTagInput.trim();
+    if (!clean) return;
+    if (!tags.includes(clean)) {
+      setTags((prev) => [...prev, clean]);
+    }
+    setNewTagInput('');
+    setAddingTag(false);
+  };
+
+  const handleSaveCatalog = async () => {
+    if (!detected) return;
+    setSaving(true);
+    try {
+      const payload: ScannerPayload = {
+        title: editTitle.trim() || detected.title,
+        author: editAuthor.trim() || detected.author,
+        isbn: detected.isbn,
+        publisher: detected.publisher,
+        year: detected.year,
+        pages: detected.pages,
+        coverUrl: detected.coverUrl,
+        shelfId: selectedShelfId || shelves[0]?.id || 'shelf_a',
+        status: readingStatus,
+        tags,
+        availableForLoan,
+        notes: detected.subtitle,
+      };
+      if (onSaveCatalogedBook) {
+        await onSaveCatalogedBook(payload);
+      }
+      onToast?.(`"${payload.title}" adicionado à estante.`, 'ok');
+      onClose();
+    } catch (err) {
+      onToast?.(
+        err instanceof Error ? err.message : 'Falha ao salvar livro na estante.',
+        'err'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const suggestedTags = useMemo(
+    () => DEFAULT_TAGS.filter((t) => !tags.includes(t)),
+    [tags]
+  );
 
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[85] bg-[#4A4E52] flex flex-col no-print">
-      {!detectedCode ? (
-        <>
+    <div
+      className="fixed inset-0 z-[100] bg-[#141715] text-white flex flex-col overflow-hidden no-print"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Escaneamento de Código de Barras ISBN"
+    >
+      {/* STEP 1: CAMERA & MIRA */}
+      {step === 'camera' && (
+        <div className="relative flex-1 flex flex-col bg-[#141715]">
           <video
             ref={videoRef}
-            autoPlay
             playsInline
             muted
-            className="w-full h-full object-cover"
+            className="absolute inset-0 w-full h-full object-cover opacity-85"
           />
+          <div className="absolute inset-0 bg-gradient-to-b from-black/65 via-black/25 to-black/75 pointer-events-none" />
 
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <div className="w-72 max-w-[82vw] h-32 rounded-2xl border-2 border-white/85 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]" />
-          </div>
+          {/* Top Bar */}
+          <header className="relative z-10 px-4 py-3.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-10 h-10 rounded-full bg-black/45 hover:bg-black/65 flex items-center justify-center cursor-pointer"
+                aria-label="Voltar"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+              <h1 className="text-base sm:text-lg font-semibold tracking-tight">
+                Escanear Código de Barras
+              </h1>
+            </div>
 
-          <div className="absolute top-4 left-4 right-4 flex items-center justify-between">
-            <button
-              type="button"
-              onClick={() => {
-                stopCamera();
-                onCloseRef.current();
-              }}
-              className="px-3.5 py-2 rounded-full bg-black/70 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-              Fechar
-            </button>
-
-            {torchSupported && (
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={toggleTorch}
-                className={`px-3.5 py-2 rounded-full text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
-                  torchOn ? 'bg-[#C48A3A] text-black' : 'bg-black/70 text-white'
+                className={`w-10 h-10 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
+                  torchOn ? 'bg-[#C05A2C] text-white' : 'bg-black/45 hover:bg-black/65 text-white'
                 }`}
+                aria-label="Alternar lanterna"
+                title={torchOn ? 'Desligar lanterna' : 'Ligar lanterna'}
               >
-                <Flashlight className="w-4 h-4" />
-                Lanterna
+                <Zap className="w-4 h-4" />
               </button>
+              <button
+                type="button"
+                onClick={() => setManualOpen((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white text-[#1D221F] text-xs font-semibold shadow-sm cursor-pointer"
+              >
+                <Keyboard className="w-3.5 h-3.5" />
+                Digitar ISBN
+              </button>
+            </div>
+          </header>
+
+          {/* Instruction Pill */}
+          <div className="relative z-10 px-4 mt-2 flex justify-center">
+            <div className="inline-flex items-center gap-2 rounded-full bg-black/65 backdrop-blur-xs px-4 py-2 text-xs text-white/95 border border-white/15">
+              <Camera className="w-4 h-4 text-[#4ADE80]" />
+              Aponte a câmera para o verso do livro
+            </div>
+          </div>
+
+          {/* Reticle */}
+          <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-6">
+            <div className="relative w-full max-w-[320px] h-44 flex items-center justify-center">
+              <span className="absolute top-0 left-0 w-9 h-9 border-t-4 border-l-4 border-[#34D399] rounded-tl-xl" />
+              <span className="absolute top-0 right-0 w-9 h-9 border-t-4 border-r-4 border-[#34D399] rounded-tr-xl" />
+              <span className="absolute bottom-0 left-0 w-9 h-9 border-b-4 border-l-4 border-[#34D399] rounded-bl-xl" />
+              <span className="absolute bottom-0 right-0 w-9 h-9 border-b-4 border-r-4 border-[#34D399] rounded-br-xl" />
+              <div className="w-full h-0.5 bg-[#34D399] shadow-[0_0_12px_#34D399]" />
+            </div>
+
+            <p className="mt-4 text-xs sm:text-sm font-medium text-white/95 text-center">
+              Alinhe o código de barras na área demarcada
+            </p>
+
+            {cameraError && (
+              <p className="mt-3 max-w-sm rounded-xl bg-black/75 border border-white/20 px-3.5 py-2 text-xs text-amber-200 text-center">
+                {cameraError}
+              </p>
+            )}
+
+            {lookingUp && (
+              <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-black/75 px-4 py-2 text-xs text-emerald-300">
+                <Sparkles className="w-4 h-4 animate-pulse" />
+                Consultando metadados do ISBN...
+              </div>
+            )}
+
+            {manualOpen && (
+              <form
+                onSubmit={handleManualSubmit}
+                className="mt-4 w-full max-w-sm rounded-2xl bg-[#FAF6F1] text-[#1D221F] p-4 space-y-3 shadow-xl"
+              >
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-bold">Digitar ISBN manualmente</p>
+                  <button
+                    type="button"
+                    onClick={() => setManualOpen(false)}
+                    className="p-1 text-[#767E78] cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  autoFocus
+                  value={manualIsbn}
+                  onChange={(e) => setManualIsbn(e.target.value)}
+                  placeholder="Ex.: 9788535902778"
+                  className="w-full rounded-xl border border-[#D8CEBC] bg-white px-3 py-2 text-sm font-mono"
+                />
+                <button
+                  type="submit"
+                  className="w-full rounded-xl bg-[#C05A2C] hover:bg-[#A64A21] text-white text-xs font-semibold py-2.5 cursor-pointer"
+                >
+                  Identificar Livro
+                </button>
+              </form>
             )}
           </div>
-        </>
-      ) : (
-        <div className="flex-1 flex items-center justify-center bg-[#4A4E52] p-6 relative">
-          <img
-            src="/scan-me.jpeg"
-            alt="Leitura concluída"
-            className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-20"
-            onError={(e) => {
-              (e.currentTarget as HTMLImageElement).style.display = 'none';
-            }}
-          />
-          <div className="relative z-10 w-full max-w-sm rounded-2xl bg-[#3A3D40]/95 border border-white/15 shadow-2xl p-6 text-center space-y-4 text-white">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-white/10 text-[#A7D7BE] flex items-center justify-center">
-              <BookOpen className="w-7 h-7" />
-            </div>
-            <div className="space-y-1">
-              <span className="inline-block text-[11px] uppercase tracking-wider font-semibold text-[#A7D7BE]">
-                Leitura concluída
-              </span>
-              <h3 className="font-display text-lg font-semibold text-white">
-                Consultando ISBN...
-              </h3>
-              <p className="text-xs text-white/75">
-                Buscando informações do livro para preencher o cadastro.
+
+          {/* Footer Torch & Tip */}
+          <footer className="relative z-10 px-4 pb-6 pt-2 flex flex-col items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleTorch}
+              className="inline-flex items-center gap-1.5 rounded-full bg-black/65 border border-white/20 px-4 py-1.5 text-xs font-medium text-white cursor-pointer"
+            >
+              <Zap className="w-3.5 h-3.5 text-amber-300" />
+              {torchOn ? 'Ligado' : 'Desligado'}
+            </button>
+            <p className="text-[11px] text-white/75">
+              Mantenha o livro plano e iluminado
+            </p>
+          </footer>
+        </div>
+      )}
+
+      {/* STEP 2: CÓDIGO DETECTADO (IDENTIFICAÇÃO) */}
+      {step === 'detected' && detected && (
+        <div className="relative flex-1 flex flex-col bg-[#1E1C1A]">
+          <div className="flex-1 flex flex-col items-center justify-center px-6 relative">
+            <div className="relative w-full max-w-[300px] h-40 rounded-2xl border-2 border-[#34D399]/70 bg-white/5 flex flex-col items-center justify-center gap-2">
+              <div className="w-12 h-12 rounded-2xl bg-[#22C55E] text-white flex items-center justify-center shadow-md">
+                <Check className="w-7 h-7 stroke-[3]" />
+              </div>
+              <p className="text-sm font-bold text-white tracking-tight">
+                Código detectado: {detected.isbn}
               </p>
             </div>
-            <div className="inline-flex items-center gap-2.5 px-4 py-2 rounded-full bg-[#2B2E31] border border-white/20 font-mono text-xl sm:text-2xl font-bold tracking-wider text-white">
-              <Loader2 className="w-5 h-5 animate-spin text-[#A7D7BE]" />
-              {detectedCode}
+          </div>
+
+          <div className="bg-[#FAF6F1] text-[#1D221F] rounded-t-[28px] px-5 pt-5 pb-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-[#111512]">Livro Encontrado!</h2>
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-1.5 rounded-full hover:bg-[#EFE9DE] text-[#4B534E] cursor-pointer"
+                aria-label="Fechar"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <div>
+
+            <div className="rounded-2xl bg-white border border-[#E2D9C9] p-3.5 flex items-center gap-3.5">
+              {detected.coverUrl ? (
+                <img
+                  src={detected.coverUrl}
+                  alt={detected.title}
+                  className="w-12 h-16 rounded-lg object-cover border border-[#E2D9C9] shrink-0"
+                />
+              ) : (
+                <div className="w-12 h-16 rounded-lg bg-[#6B2D26] text-white flex items-center justify-center text-[10px] font-bold text-center px-1 shrink-0">
+                  {detected.title.slice(0, 14)}
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-bold text-[#1D221F] truncate">
+                  {detected.title} · {detected.author}
+                </p>
+                <p className="text-xs text-[#6B726C] truncate mt-0.5">
+                  {[
+                    detected.publisher,
+                    detected.category,
+                    detected.pages ? `${detected.pages} págs` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || 'Edição catalogada'}
+                </p>
+                <p className="text-[11px] font-mono text-[#767E78] mt-0.5">
+                  ISBN {detected.isbn}
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-[#4B534E] flex items-center gap-1.5">
+              <BookOpen className="w-3.5 h-3.5 text-[#24473A]" />
+              {detected.alreadyInLibrary
+                ? 'Este livro já consta no seu acervo.'
+                : 'Este livro ainda não está no seu acervo.'}
+            </p>
+
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                onClick={() => setStep('catalog')}
+                className="w-full rounded-full bg-[#C05A2C] hover:bg-[#A64A21] text-white text-sm font-semibold py-3.5 shadow-sm cursor-pointer"
+              >
+                Continuar e Adicionar
+              </button>
               <button
                 type="button"
                 onClick={() => {
-                  setDetectedCode(null);
-                  onCloseRef.current();
+                  setDetected(null);
+                  setStep('camera');
                 }}
-                className="mt-1 px-4 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs text-white/85 cursor-pointer"
+                className="w-full rounded-full border border-[#D8CEBC] bg-white hover:bg-[#EFE9DE] text-[#1D221F] text-sm font-semibold py-3 cursor-pointer"
               >
-                Abrir cadastro agora
+                Escanear outro livro
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {errorMsg && (
-        <div className="absolute bottom-6 left-4 right-4 mx-auto max-w-sm rounded-xl bg-black/85 border border-white/15 px-4 py-3 text-white text-xs flex items-center gap-2">
-          <CameraOff className="w-4 h-4 text-[#E57373] shrink-0" />
-          <span>{errorMsg}</span>
+      {/* STEP 3: CATALOGAÇÃO & ADICIONAR À ESTANTE */}
+      {step === 'catalog' && detected && (
+        <div className="flex-1 flex flex-col bg-[#FAF6F1] text-[#1D221F] overflow-y-auto">
+          <header className="sticky top-0 z-10 bg-[#FAF6F1]/95 backdrop-blur-xs border-b border-[#E6DDD0] px-4 py-3.5 flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setStep('detected')}
+              className="p-1.5 -ml-1.5 rounded-full hover:bg-[#EFE9DE] text-[#1D221F] cursor-pointer"
+              aria-label="Voltar"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <div className="leading-tight">
+              <h2 className="text-base font-bold text-[#111512]">Adicionar ao Acervo</h2>
+              <p className="text-xs text-[#767E78]">Concluindo cadastro</p>
+            </div>
+          </header>
+
+          <div className="max-w-lg w-full mx-auto px-4 sm:px-6 py-5 space-y-5 flex-1">
+            {/* Summary Card */}
+            <div className="rounded-2xl bg-white border border-[#E2D9C9] p-3.5 flex items-center gap-3.5">
+              {detected.coverUrl ? (
+                <img
+                  src={detected.coverUrl}
+                  alt={editTitle || detected.title}
+                  className="w-12 h-16 rounded-lg object-cover border border-[#E2D9C9] shrink-0"
+                />
+              ) : (
+                <div className="w-12 h-16 rounded-lg bg-[#6B2D26] text-white flex items-center justify-center text-[10px] font-bold text-center px-1 shrink-0">
+                  {editTitle.slice(0, 12) || 'Livro'}
+                </div>
+              )}
+              <div className="min-w-0 flex-1 space-y-1">
+                <input
+                  type="text"
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  className="w-full bg-transparent text-sm font-bold text-[#1D221F] focus:outline-none border-b border-transparent focus:border-[#C05A2C]"
+                />
+                <input
+                  type="text"
+                  value={editAuthor}
+                  onChange={(e) => setEditAuthor(e.target.value)}
+                  className="w-full bg-transparent text-xs text-[#6B726C] focus:outline-none border-b border-transparent focus:border-[#C05A2C]"
+                />
+                <p className="text-[11px] font-mono text-[#767E78]">ISBN {detected.isbn}</p>
+              </div>
+            </div>
+
+            {/* Shelf Select */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-[#4B534E]">Selecione a Estante</label>
+              <select
+                value={selectedShelfId}
+                onChange={(e) => setSelectedShelfId(e.target.value)}
+                className="w-full rounded-xl border border-[#D8CEBC] bg-white px-3.5 py-2.5 text-sm text-[#1D221F] focus:outline-none focus:border-[#C05A2C]"
+              >
+                {shelves.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Reading Status */}
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-[#4B534E]">Status de Leitura</p>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { id: 'nao_lido', label: 'Não lido (Fila)' },
+                    { id: 'lendo', label: 'Lendo' },
+                    { id: 'lido', label: 'Lido' },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setReadingStatus(item.id)}
+                    className={`rounded-xl border py-2 px-2.5 text-xs font-semibold cursor-pointer transition-colors ${
+                      readingStatus === item.id
+                        ? 'bg-[#24473A] text-white border-[#24473A]'
+                        : 'bg-white text-[#4B534E] border-[#D8CEBC] hover:bg-[#EFE9DE]'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Tags */}
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-[#4B534E]">Marcadores / Etiquetas</p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAddingTag((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded-full border border-[#C05A2C] text-[#C05A2C] px-3 py-1 text-xs font-semibold cursor-pointer hover:bg-[#C05A2C]/10"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Adicionar tag
+                </button>
+                {tags.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => setTags((prev) => prev.filter((t) => t !== tag))}
+                    className="inline-flex items-center gap-1 rounded-full bg-white border border-[#D8CEBC] px-3 py-1 text-xs font-medium text-[#1D221F] cursor-pointer hover:bg-[#FDF5F4]"
+                    title="Remover tag"
+                  >
+                    {tag} ×
+                  </button>
+                ))}
+                {suggestedTags.slice(0, 2).map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => setTags((prev) => [...prev, tag])}
+                    className="rounded-full bg-[#F2ECE2] px-3 py-1 text-xs text-[#6B726C] hover:text-[#1D221F] cursor-pointer"
+                  >
+                    {tag}
+                  </button>
+                ))}
+              </div>
+              {addingTag && (
+                <div className="flex gap-2 pt-1">
+                  <input
+                    type="text"
+                    value={newTagInput}
+                    onChange={(e) => setNewTagInput(e.target.value)}
+                    placeholder="Nome da etiqueta..."
+                    className="flex-1 rounded-xl border border-[#D8CEBC] bg-white px-3 py-1.5 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddTag}
+                    className="rounded-xl bg-[#24473A] text-white px-3 py-1.5 text-xs font-semibold cursor-pointer"
+                  >
+                    Incluir
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Available for Loan Toggle */}
+            <label className="flex items-center justify-between gap-3 rounded-2xl bg-white border border-[#E2D9C9] px-4 py-3 cursor-pointer">
+              <span className="text-sm font-medium text-[#1D221F]">
+                Disponível para empréstimo
+              </span>
+              <input
+                type="checkbox"
+                checked={availableForLoan}
+                onChange={(e) => setAvailableForLoan(e.target.checked)}
+                className="w-4 h-4 accent-[#C05A2C]"
+              />
+            </label>
+
+            {/* Primary & Secondary Actions */}
+            <div className="space-y-2 pt-2">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleSaveCatalog()}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#C05A2C] hover:bg-[#A64A21] disabled:opacity-60 text-white text-sm font-semibold py-3.5 shadow-sm cursor-pointer"
+              >
+                <Check className="w-4 h-4" />
+                {saving ? 'Salvando...' : 'Salvar na Estante'}
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-full rounded-full py-2.5 text-sm font-medium text-[#6B726C] hover:text-[#1D221F] cursor-pointer"
+              >
+                Descartar
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
