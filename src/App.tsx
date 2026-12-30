@@ -79,7 +79,7 @@ import {
   signInWithGoogle,
   signOutFromFirebase,
 } from './services/firebaseAuth';
-import { transferShelfOwnershipInFirestore } from './services/firestoreLibrary';
+import { fetchShelfOwnersFromFirestore, transferShelfOwnershipInFirestore } from './services/firestoreLibrary';
 import { UserProfile } from './types/cloud';
 import {
   buildOwnerFromUser,
@@ -269,6 +269,102 @@ export function App() {
     });
   };
 
+  const getEffectiveShelfOwnerEmail = (shelfId: string): string | undefined => {
+    const shelf = data.shelves.find((s) => s.id === shelfId) as
+      | (Bookshelf & { ownerId?: string; ownerEmail?: string })
+      | undefined;
+    if (shelf?.ownerEmail) return shelf.ownerEmail.trim().toLowerCase();
+    const ownerUid = getEffectiveShelfOwner(shelfId);
+    const profileEmail = ownerUid ? ownerProfiles[ownerUid]?.email : undefined;
+    return profileEmail ? profileEmail.trim().toLowerCase() : undefined;
+  };
+
+  const canCurrentUserManageShelf = (shelfId?: string): boolean => {
+    if (!currentUser || currentUser.isAnonymous) return false;
+    if (isAdminUser(currentUser)) return true;
+    if (!shelfId) return true;
+    const ownerId = getEffectiveShelfOwner(shelfId);
+    if (canManageShelf(currentUser, ownerId)) return true;
+    const ownerEmail = getEffectiveShelfOwnerEmail(shelfId);
+    const userEmail = currentUser.email ? currentUser.email.trim().toLowerCase() : '';
+    return Boolean(ownerEmail && userEmail && ownerEmail === userEmail);
+  };
+
+  useEffect(() => {
+    if (!currentUser || currentUser.isAnonymous) return;
+    let active = true;
+    fetchShelfOwnersFromFirestore()
+      .then((records) => {
+        if (!active || records.length === 0) return;
+
+        setShelfOwners((prev) => {
+          const next = { ...prev };
+          for (const rec of records) {
+            if (rec.ownerId) {
+              next[rec.shelfId] = rec.ownerId;
+            }
+          }
+          try {
+            window.localStorage.setItem(SHELF_OWNERS_KEY, JSON.stringify(next));
+          } catch {
+            // Ignora falha de quota
+          }
+          return next;
+        });
+
+        setOwnerProfiles((prev) => {
+          const next = { ...prev };
+          for (const rec of records) {
+            if (rec.ownerId) {
+              next[rec.ownerId] = {
+                uid: rec.ownerId,
+                name: rec.ownerName || prev[rec.ownerId]?.name || 'Proprietário',
+                email: rec.ownerEmail || prev[rec.ownerId]?.email || undefined,
+              };
+            }
+          }
+          try {
+            window.localStorage.setItem(OWNER_PROFILES_KEY, JSON.stringify(next));
+          } catch {
+            // Ignora falha de quota
+          }
+          return next;
+        });
+
+        setData((prev) => {
+          const map = new Map(records.map((r) => [r.shelfId, r]));
+          let changed = false;
+          const nextShelves = prev.shelves.map((s) => {
+            const rec = map.get(s.id);
+            if (!rec) return s;
+            const current = s as Bookshelf & { ownerId?: string; ownerName?: string; ownerEmail?: string };
+            if (
+              current.ownerId === rec.ownerId &&
+              current.ownerName === rec.ownerName &&
+              (current.ownerEmail || null) === (rec.ownerEmail || null)
+            ) {
+              return s;
+            }
+            changed = true;
+            return {
+              ...s,
+              ...(rec.ownerId ? { ownerId: rec.ownerId } : {}),
+              ...(rec.ownerName ? { ownerName: rec.ownerName } : {}),
+              ...(rec.ownerEmail ? { ownerEmail: rec.ownerEmail } : {}),
+            } as Bookshelf;
+          });
+          return changed ? { ...prev, shelves: nextShelves } : prev;
+        });
+      })
+      .catch((err) => {
+        console.warn('[App] Não foi possível sincronizar proprietários de estantes do Firestore:', err);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [currentUser?.uid, currentUser?.email]);
+
   const SHARED_SHELVES_KEY = 'ex-libris:shared-shelf-ids:v1';
   const [sharedShelfIds, setSharedShelfIds] = useState<string[]>(() => {
     try {
@@ -305,8 +401,7 @@ export function App() {
       setAuthModalOpen(true);
       return false;
     }
-    const ownerId = shelfId ? getEffectiveShelfOwner(shelfId) : undefined;
-    if (!canManageShelf(currentUser, ownerId)) {
+    if (!canCurrentUserManageShelf(shelfId)) {
       showToast(`Somente o dono da estante ou o Administrador pode ${actionLabel}.`, 'err');
       return false;
     }
@@ -494,7 +589,7 @@ export function App() {
   const userShelvesForSettings = useMemo(
     () =>
       data.shelves
-        .filter((s) => isAdminUser(currentUser) || mergedShelfOwners[s.id] === currentUser?.uid)
+        .filter((s) => canCurrentUserManageShelf(s.id))
         .map((s) => ({
           id: s.id,
           code: s.code,
@@ -676,8 +771,7 @@ export function App() {
     }
     const admin = isAdminUser(currentUser);
     if (existingId) {
-      const ownerId = getEffectiveShelfOwner(existingId);
-      if (!canManageShelf(currentUser, ownerId)) {
+      if (!canCurrentUserManageShelf(existingId)) {
         showToast('Somente o criador da estante ou o Administrador pode alterá-la.', 'err');
         return;
       }
@@ -782,8 +876,7 @@ export function App() {
       setAuthModalOpen(true);
       return;
     }
-    const ownerId = getEffectiveShelfOwner(shelfId);
-    if (!canManageShelf(currentUser, ownerId)) {
+    if (!canCurrentUserManageShelf(shelfId)) {
       showToast('Somente o criador da estante ou o Administrador pode deletá-la.', 'err');
       return;
     }
@@ -1276,9 +1369,7 @@ export function App() {
             onReorganizeShelf={handleReorganizeShelf}
             onPrintShelfLabels={handlePrintShelfLabels}
             canCreateShelf={canCreateShelf(currentUser)}
-            canManageShelf={(shelfId: string) =>
-              canManageShelf(currentUser, mergedShelfOwners[shelfId])
-            }
+            canManageShelf={(shelfId: string) => canCurrentUserManageShelf(shelfId)}
             isAdmin={isAdminUser(currentUser)}
             currentUserId={currentUser?.uid || ''}
             currentUserName={currentUser?.name || 'Usuário'}

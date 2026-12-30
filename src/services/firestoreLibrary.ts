@@ -12,6 +12,50 @@ import { getAuth } from 'firebase/auth';
 import { getFirestoreDb } from './firebaseAuth';
 import type { ShelfOwnerMeta } from '../components/BookshelfMapView';
 
+export interface FirestoreShelfOwnerRecord {
+  shelfId: string;
+  ownerId?: string;
+  ownerName?: string;
+  ownerEmail?: string | null;
+}
+
+export async function fetchShelfOwnersFromFirestore(): Promise<FirestoreShelfOwnerRecord[]> {
+  const db = getFirestoreDb();
+  const auth = getAuth();
+
+  if (typeof auth.authStateReady === 'function') {
+    await auth.authStateReady();
+  }
+
+  const snap = await getDocs(collection(db, 'shelves'));
+  const results: FirestoreShelfOwnerRecord[] = [];
+
+  snap.forEach((docSnap) => {
+    const data = docSnap.data() as {
+      ownerId?: unknown;
+      ownerName?: unknown;
+      ownerEmail?: unknown;
+    };
+    const ownerId = typeof data.ownerId === 'string' && data.ownerId.trim() ? data.ownerId.trim() : undefined;
+    const ownerName = typeof data.ownerName === 'string' && data.ownerName.trim() ? data.ownerName.trim() : undefined;
+    const ownerEmail =
+      typeof data.ownerEmail === 'string' && data.ownerEmail.trim()
+        ? data.ownerEmail.trim().toLowerCase()
+        : null;
+
+    if (ownerId || ownerEmail) {
+      results.push({
+        shelfId: docSnap.id,
+        ownerId,
+        ownerName,
+        ownerEmail,
+      });
+    }
+  });
+
+  return results;
+}
+
 export async function transferShelfOwnershipInFirestore(
   shelfId: string,
   newOwner: ShelfOwnerMeta
