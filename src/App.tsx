@@ -225,8 +225,44 @@ export function App() {
     }
   }, [currentUser]);
 
+  useEffect(() => {
+    if (!currentUser || currentUser.isAnonymous) return;
+    const userKey = currentUser.uid || currentUser.email || 'default';
+    const seenKey = `ex-libris:first-open-seen:${userKey}`;
+    try {
+      if (window.localStorage.getItem(seenKey) === '1') return;
+      window.localStorage.setItem(seenKey, '1');
+    } catch {
+      // ignora falha de storage
+    }
+
+    setData((prev) => {
+      const hasDemoShelf = prev.shelves.some(
+        (s) => s.id === DEMO_SHELF_ID || s.name.trim().toLowerCase() === DEMO_SHELF_NAME.toLowerCase()
+      );
+      if (hasDemoShelf) return prev;
+      const demoShelf = {
+        id: DEMO_SHELF_ID,
+        name: DEMO_SHELF_NAME,
+        description: 'Estante padrão disponível para visualização do visitante anônimo.',
+        color: '#24473A',
+        capacity: 100,
+        createdAt: new Date().toISOString(),
+      } as (typeof prev.shelves)[number];
+      return {
+        ...prev,
+        shelves: [demoShelf, ...prev.shelves],
+      };
+    });
+
+    setSharedShelfIds((prev) => (prev.includes(DEMO_SHELF_ID) ? prev : [...prev, DEMO_SHELF_ID]));
+  }, [currentUser]);
 
 
+
+
+  const DEMO_SHELF_ID = 'shelf_demo_anonimo';
+  const DEMO_SHELF_NAME = 'Estante de Demonstração';
   const SHELF_OWNERS_KEY = 'ex-libris:shelf-owners:v1';
   const [shelfOwners, setShelfOwners] = useState<Record<string, string>>(() => {
     try {
@@ -438,7 +474,21 @@ export function App() {
 
   const visibleShelves = useMemo(() => {
     if (currentUser?.isAnonymous) {
-      return data.shelves.filter((s) => sharedShelfIds.includes(s.id));
+      const filtered = data.shelves.filter(
+        (s) => sharedShelfIds.includes(s.id) || s.id === DEMO_SHELF_ID
+      );
+      if (filtered.some((s) => s.id === DEMO_SHELF_ID)) {
+        return filtered;
+      }
+      const fallbackDemoShelf = {
+        id: DEMO_SHELF_ID,
+        name: DEMO_SHELF_NAME,
+        description: 'Estante padrão disponível para visualização do visitante anônimo.',
+        color: '#24473A',
+        capacity: 100,
+        createdAt: new Date().toISOString(),
+      } as (typeof data.shelves)[number];
+      return [fallbackDemoShelf, ...filtered];
     }
     return data.shelves;
   }, [currentUser, data.shelves, sharedShelfIds]);
