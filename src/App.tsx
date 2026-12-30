@@ -81,7 +81,7 @@ import {
   signInWithGoogle,
   signOutFromFirebase,
 } from './services/firebaseAuth';
-import { transferShelfOwnershipInFirestore } from './services/firestoreLibrary';
+import { fetchShelfOwnersFromFirestore, transferShelfOwnershipInFirestore } from './services/firestoreLibrary';
 import { UserProfile } from './types/cloud';
 import {
   buildOwnerFromUser,
@@ -133,6 +133,23 @@ export function App() {
     }
   });
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
+  const isReadOnly = !canUserWrite(currentUser);
+  useEffect(() => {
+    let active = true;
+    consumeGoogleRedirectResult()
+      .then((fbUser) => {
+        if (!active || !fbUser) return;
+        const registered = registerGoogleUser(fbUser);
+        const normalizedUser: UserProfile = {
+          ...registered,
+          isAnonymous: false,
+          provider: 'google',
+          role:
+            registered.email &&
+            registered.email.trim().toLowerCase() === 'afesantos@hotmail.com'
+              ? 'admin'
+              : registered.role,
+        };
         saveStoredUser(normalizedUser);
         setCurrentUser(normalizedUser);
         setAuthModalOpen(false);
