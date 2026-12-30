@@ -1,6 +1,5 @@
 import {
   searchBooksByQuery,
-  searchMercadoLivreCandidates,
   lookupBookByIsbn,
 } from './isbnLookup';
 
@@ -147,7 +146,6 @@ function compareDHash(a: string, b: string): number {
 function compareColorHistogram(a: number[], b: number[]): number {
   const len = Math.min(a.length, b.length);
   if (!len) return 0;
-  // Interseção de histogramas (0..3, pois soma de cada canal = 1)
   let intersection = 0;
   for (let i = 0; i < len; i++) {
     intersection += Math.min(a[i], b[i]);
@@ -252,15 +250,13 @@ export async function compareImageOnlyOnWeb(
   if (!visionProxyUrl && (seedQuery?.trim() || seedIsbn?.trim())) {
     const cleanQuery = (seedQuery || '').trim();
     const cleanIsbn = (seedIsbn || '').trim();
-    const [isbnHit, textHits, mlHits] = await Promise.all([
+    const [isbnHit, textHits] = await Promise.all([
       cleanIsbn ? lookupBookByIsbn(cleanIsbn) : Promise.resolve(null),
       cleanQuery ? searchBooksByQuery(cleanQuery) : Promise.resolve([]),
-      searchMercadoLivreCandidates(cleanIsbn || cleanQuery, 8),
     ]);
     const combined = [
       ...(isbnHit ? [isbnHit] : []),
       ...textHits,
-      ...mlHits,
     ];
     for (const item of combined) {
       if (!item.coverUrl) continue;
