@@ -1357,22 +1357,26 @@ export function App() {
         onClose={() => setScannerOpen(false)}
         existingBooks={data.books}
         shelves={data.shelves}
-        onSelectLookupResult={(result) => {
-          setEditingBook(null);
-          setIsCopyPrefill(false);
-          setPrefillLookup(result);
-          setPrefillIsbn(undefined);
-          setBookFormOpen(true);
-        }}
-        onAddCopyOfExisting={(book) => openAddCopyForm(book)}
-        onRegisterManualIsbn={(isbn) => {
-          setEditingBook(null);
-          setIsCopyPrefill(false);
-          setPrefillLookup(null);
+        onBookDetected={(isbn) => {
           setPrefillIsbn(isbn);
-          setBookFormOpen(true);
         }}
-        onLocateExistingBook={(book) => handleLocateBook(book)}
+        onSaveCatalogedBook={(payload) => {
+          handleSaveBook({
+            title: payload.title,
+            author: payload.author,
+            isbn: payload.isbn,
+            publisher: payload.publisher,
+            year: payload.year,
+            pages: payload.pages,
+            coverUrl: payload.coverUrl,
+            shelfId: payload.shelfId,
+            readStatus: payload.status,
+            tags: payload.tags,
+            availableForLoan: payload.availableForLoan,
+            notes: payload.notes,
+          } as Omit<Book, 'id' | 'createdAt'>);
+        }}
+        onToast={(msg, kind) => showToast(msg, kind === 'err' ? 'error' : 'success')}
       />
 
       <BookFormModal
