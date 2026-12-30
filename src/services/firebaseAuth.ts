@@ -2,6 +2,9 @@ import { initializeApp, getApps } from 'firebase/app';
 import { getFirestore, type Firestore } from 'firebase/firestore';
 import {
   getAuth,
+  setPersistence,
+  browserLocalPersistence,
+  browserSessionPersistence,
   GoogleAuthProvider,
   signInWithPopup,
   signInWithRedirect,
@@ -57,8 +60,39 @@ function getFirebaseAppInstance() {
   return getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
 }
 
+let persistenceConfigured = false;
+
 function getFirebaseAuthInstance() {
-  return getAuth(getFirebaseAppInstance());
+  const auth = getAuth(getFirebaseAppInstance());
+  if (!persistenceConfigured) {
+    persistenceConfigured = true;
+    void setPersistence(auth, browserLocalPersistence).catch(() => {
+      void setPersistence(auth, browserSessionPersistence).catch(() => {});
+    });
+  }
+  return auth;
+}
+
+export async function waitForFirebaseAuthReady(): Promise<User | null> {
+  if (!isFirebaseConfigured()) return null;
+  const auth = getFirebaseAuthInstance();
+  try {
+    await setPersistence(auth, browserLocalPersistence);
+  } catch {
+    // Fallback já tratado em getFirebaseAuthInstance
+  }
+  if (typeof auth.authStateReady === 'function') {
+    await auth.authStateReady();
+  }
+  if (auth.currentUser) {
+    return auth.currentUser;
+  }
+  return new Promise<User | null>((resolve) => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      unsubscribe();
+      resolve(user);
+    });
+  });
 }
 
 export function getFirestoreDb(): Firestore {
