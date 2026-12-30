@@ -1,3 +1,4 @@
+import React from 'react';
 
 export interface LoanWhatsAppInput {
   borrowerName: string;
@@ -25,7 +26,6 @@ export const buildLoanWhatsAppUrl = ({
     `Quando puder, me avise para combinarmos a devolução. Obrigado!${sender}`;
   return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
 };
-
 
 export const LoanWhatsAppButton: React.FC<{
   borrowerName: string;
