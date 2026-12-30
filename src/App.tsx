@@ -263,6 +263,51 @@ export function App() {
 
   const DEMO_SHELF_ID = 'shelf_demo_anonimo';
   const DEMO_SHELF_NAME = 'Estante de Demonstração';
+const buildLoanWhatsAppUrl = ({
+  borrowerName,
+  borrowerPhone,
+  bookTitle,
+  dueDate,
+  ownerName,
+}: {
+  borrowerName: string;
+  borrowerPhone?: string;
+  bookTitle: string;
+  dueDate?: string;
+  ownerName?: string;
+}): string | null => {
+  const digits = (borrowerPhone || '').replace(/\D/g, '');
+  if (!digits) return null;
+  const phone = digits.length === 10 || digits.length === 11 ? `55${digits}` : digits;
+  const dueText = dueDate ? ` com previsão de devolução em ${dueDate}` : '';
+  const sender = ownerName ? ` — ${ownerName} (Ex Libris)` : ' — Ex Libris';
+  const text =
+    `Olá, ${borrowerName}!\n\n` +
+    `Passando para lembrar sobre o livro "${bookTitle}" que está emprestado com você${dueText}.\n\n` +
+    `Quando puder, me avise para combinarmos a devolução. Obrigado!${sender}`;
+  return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
+};
+
+  const handleRequestLoanViaWhatsApp = (loan: {
+    borrowerName?: string;
+    borrowerPhone?: string;
+    bookTitle?: string;
+    dueDate?: string;
+  }) => {
+    const url = buildLoanWhatsAppUrl({
+      borrowerName: loan.borrowerName || 'leitor',
+      borrowerPhone: loan.borrowerPhone,
+      bookTitle: loan.bookTitle || 'livro',
+      dueDate: loan.dueDate,
+      ownerName: currentUser?.name,
+    });
+    if (!url) {
+      showToast('Cadastre o telefone/WhatsApp de quem pegou o livro para enviar a solicitação.', 'err');
+      return;
+    }
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
   const SHELF_OWNERS_KEY = 'ex-libris:shelf-owners:v1';
   const [shelfOwners, setShelfOwners] = useState<Record<string, string>>(() => {
     try {
@@ -1389,7 +1434,9 @@ export function App() {
             }}
             onSelectBook={(b) => setSelectedBookId(b.id)}
             onLocateBook={handleLocateBook}
-          />
+          
+        onRequestWhatsApp={handleRequestLoanViaWhatsApp}
+      />
         )}
 
         {activeTab === 'etiquetas' && (
