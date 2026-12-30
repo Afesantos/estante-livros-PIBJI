@@ -665,10 +665,27 @@ const buildLoanWhatsAppUrl = ({
       }
     }
     if (existingId) {
+      const ownerInfo = buildOwnerFromUser(currentUser);
       setData((prev) => ({
         ...prev,
-        books: prev.books.map((b) => (b.id === existingId ? { ...b, ...bookData } : b)),
+        books: prev.books.map((b) => {
+          if (b.id !== existingId) return b;
+          const preservedOwner =
+            (b as Book & { ownerId?: string; ownerName?: string; ownerEmail?: string }).ownerId
+              ? {}
+              : ownerInfo
+                ? {
+                    ownerId: ownerInfo.ownerId,
+                    ownerName: ownerInfo.ownerName,
+                    ownerEmail: ownerInfo.ownerEmail,
+                  }
+                : {};
+          return { ...b, ...bookData, ...preservedOwner };
+        }),
       }));
+      if (ownerInfo) {
+        saveBookOwnerInfo(existingId, ownerInfo);
+      }
       showToast(`“${bookData.title}” atualizado.`);
     } else {
       const count = Math.max(1, Math.min(50, Math.floor(quantity || 1)));
@@ -1532,6 +1549,8 @@ const buildLoanWhatsAppUrl = ({
         }}
         onReturnLoan={handleReturnLoan}
         onGenerateLabel={handleGenerateLabelForBook}
+        ownerProfiles={ownerProfiles}
+        currentUserId={currentUser?.uid}
       />
 
       <LendModal
