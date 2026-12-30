@@ -1,3 +1,4 @@
+import { isAppAlreadyInstalled } from './utils/pwaInstall';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookMarked,
