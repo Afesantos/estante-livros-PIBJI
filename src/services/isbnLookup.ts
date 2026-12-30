@@ -16,23 +16,29 @@ export interface IsbnBookMetadata {
 
 export type IsbnLookupResult = IsbnBookMetadata;
 
-const CACHE_KEY = 'ex-libris:isbn-cache:v1';
+const CACHE_KEY = 'ex-libris:isbn-cache:v2';
+const NEGATIVE_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 horas
 const REQUEST_TIMEOUT_MS = 2500;
 const memoryCache = new Map<string, IsbnBookMetadata | null>();
 
-function readPersistentCache(): Record<string, IsbnBookMetadata> {
+interface CacheEntry {
+  data: IsbnBookMetadata | null;
+  ts: number;
+}
+
+function readPersistentCache(): Record<string, CacheEntry> {
   try {
     const raw = window.localStorage.getItem(CACHE_KEY);
-    return raw ? (JSON.parse(raw) as Record<string, IsbnBookMetadata>) : {};
+    return raw ? (JSON.parse(raw) as Record<string, CacheEntry>) : {};
   } catch {
     return {};
   }
 }
 
-function writePersistentCache(isbn: string, metadata: IsbnBookMetadata): void {
+function writePersistentCache(isbn: string, data: IsbnBookMetadata | null): void {
   try {
     const current = readPersistentCache();
-    current[isbn] = metadata;
+    current[isbn] = { data, ts: Date.now() };
     window.localStorage.setItem(CACHE_KEY, JSON.stringify(current));
   } catch {
     // ignora falha de quota do storage
@@ -49,9 +55,32 @@ async function fetchWithTimeout(url: string, timeoutMs = REQUEST_TIMEOUT_MS): Pr
   }
 }
 
+export function isValidIsbn10Checksum(isbn10: string): boolean {
+  if (!/^\d{9}[\dX]$/.test(isbn10)) return false;
+  let sum = 0;
+  for (let i = 0; i < 9; i++) {
+    sum += Number(isbn10[i]) * (10 - i);
+  }
+  const check = isbn10[9] === 'X' ? 10 : Number(isbn10[9]);
+  sum += check;
+  return sum % 11 === 0;
+}
+
+export function isValidIsbn13Checksum(isbn13: string): boolean {
+  if (!/^\d{13}$/.test(isbn13)) return false;
+  let sum = 0;
+  for (let i = 0; i < 12; i++) {
+    sum += Number(isbn13[i]) * (i % 2 === 0 ? 1 : 3);
+  }
+  const expected = (10 - (sum % 10)) % 10;
+  return expected === Number(isbn13[12]);
+}
+
 export const normalizeIsbn = (raw: string): string => {
   const cleaned = raw.replace(/[^0-9Xx]/g, '').toUpperCase();
-  return cleaned.length === 10 || cleaned.length === 13 ? cleaned : '';
+  if (cleaned.length === 10 && isValidIsbn10Checksum(cleaned)) return cleaned;
+  if (cleaned.length === 13 && isValidIsbn13Checksum(cleaned)) return cleaned;
+  return '';
 };
 
 async function lookupFromGoogleBooks(normalized: string): Promise<IsbnBookMetadata> {
@@ -184,10 +213,16 @@ export const lookupIsbnMetadata = async (isbn: string): Promise<IsbnBookMetadata
     return memoryCache.get(normalized) ?? null;
   }
 
-  const stored = readPersistentCache()[normalized];
-  if (stored?.title) {
-    memoryCache.set(normalized, stored);
-    return stored;
+  const entry = readPersistentCache()[normalized];
+  if (entry) {
+    if (entry.data?.title) {
+      memoryCache.set(normalized, entry.data);
+      return entry.data;
+    }
+    if (entry.data === null && Date.now() - entry.ts < NEGATIVE_CACHE_TTL_MS) {
+      memoryCache.set(normalized, null);
+      return null;
+    }
   }
 
   try {
@@ -201,6 +236,7 @@ export const lookupIsbnMetadata = async (isbn: string): Promise<IsbnBookMetadata
     return result;
   } catch {
     memoryCache.set(normalized, null);
+    writePersistentCache(normalized, null);
     return null;
   }
 };

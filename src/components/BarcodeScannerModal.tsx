@@ -11,12 +11,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { BookItem, Bookshelf, ReadingStatus } from '../types';
-import { lookupIsbnMetadata } from '../services/isbnLookup';
-
-const normalizeIsbn = (raw: string): string => {
-  const cleaned = raw.replace(/[^0-9Xx]/g, '').toUpperCase();
-  return cleaned.length === 10 || cleaned.length === 13 ? cleaned : '';
-};
+import { lookupIsbnMetadata, normalizeIsbn } from '../services/isbnLookup';
 
 interface ScannerPayload {
   title: string;
@@ -157,7 +152,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
             year: meta.year,
             pages: meta.pages,
             coverUrl: meta.coverUrl,
-            category: meta.categories?.[0] || 'Clássicos',
+            category: meta.categories?.[0] || meta.genre || 'Acervo',
             alreadyInLibrary: already,
           };
         }
@@ -234,8 +229,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
             try {
               const codes = await detector.detect(videoEl);
               const match = codes.find((c) => {
-                const digits = (c.rawValue || '').replace(/[^0-9Xx]/g, '');
-                return digits.length === 10 || digits.length === 13;
+                return Boolean(normalizeIsbn(c.rawValue || ''));
               });
               if (match?.rawValue) {
                 void processIsbnCode(match.rawValue);
