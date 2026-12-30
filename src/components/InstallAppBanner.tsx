@@ -169,3 +169,5 @@ export const InstallAppBanner: React.FC<InstallAppBannerProps> = ({
     </div>
   );
 };
+
+export { isAppAlreadyInstalled } from '../utils/pwaInstall';
