@@ -60,6 +60,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { HelpCenterModal } from './components/HelpCenterModal';
 import { InstallAppBanner, isAppAlreadyInstalled } from './components/InstallAppBanner';
 import { AuthModal } from './components/AuthModal';
+import { OnboardingModal } from './components/OnboardingModal';
 import { SharedShelvesBanner } from './components/SharedShelvesBanner';
 import {
   canCreateShelf,
@@ -123,10 +124,8 @@ export function App() {
     if (stored.isAnonymous) return null;
     return stored;
   });
-  const [authModalOpen, setAuthModalOpen] = useState<boolean>(() => {
-    const stored = loadStoredUser();
-    return !stored || Boolean(stored.isAnonymous);
-  });
+  const [welcomeOpen, setWelcomeOpen] = useState<boolean>(true);
+  const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
   const isReadOnly = !canUserWrite(currentUser);
   useEffect(() => {
     let active = true;
@@ -146,7 +145,6 @@ export function App() {
         };
         saveStoredUser(normalizedUser);
         setCurrentUser(normalizedUser);
-        setAuthModalOpen(false);
         showToast(`Bem-vindo, ${normalizedUser.name}!`);
       })
       .catch(() => {});
@@ -187,7 +185,6 @@ export function App() {
         saveStoredUser(normalizedUser);
         return normalizedUser;
       });
-      setAuthModalOpen(false);
     });
 
     return () => {
@@ -323,7 +320,8 @@ export function App() {
     }
     signOutUser();
     setCurrentUser(null);
-    setAuthModalOpen(true);
+    setWelcomeOpen(true);
+    setAuthModalOpen(false);
     setMenuOpen(false);
     showToast('Sessão encerrada com sucesso.');
   };
@@ -1444,8 +1442,30 @@ export function App() {
         onOpenSettings={() => setSettingsOpen(true)}
       />
 
+      <OnboardingModal
+        open={welcomeOpen}
+        onStartRegister={() => {
+          setWelcomeOpen(false);
+          setAuthModalOpen(true);
+        }}
+        onLoginExisting={() => {
+          setWelcomeOpen(false);
+          setAuthModalOpen(true);
+        }}
+        onSkip={() => {
+          setWelcomeOpen(false);
+          setAuthModalOpen(false);
+          setCurrentUser((prev) => {
+            if (prev && !prev.isAnonymous) return prev;
+            const anon = createAnonymousUser();
+            showToast('Modo anônimo ativado (somente estantes compartilhadas).');
+            return anon;
+          });
+        }}
+      />
+
       <AuthModal
-        open={authModalOpen}
+        open={!welcomeOpen && authModalOpen}
         allowClose={Boolean(currentUser)}
         onGoogleSignIn={signInWithGoogle}
         onClose={() => {
