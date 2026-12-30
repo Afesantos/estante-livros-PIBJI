@@ -205,15 +205,15 @@ async function lookupFromOpenLibrarySearch(normalized: string): Promise<IsbnBook
   };
 }
 
-export const lookupIsbnMetadata = async (isbn: string): Promise<IsbnBookMetadata | null> => {
+export const lookupIsbnMetadata = async (isbn: string, options?: { bypassCache?: boolean }): Promise<IsbnBookMetadata | null> => {
   const normalized = normalizeIsbn(isbn);
   if (!normalized) return null;
 
-  if (memoryCache.has(normalized)) {
-    return memoryCache.get(normalized) ?? null;
-  }
-
-  const entry = readPersistentCache()[normalized];
+  if (!options?.bypassCache) {
+    if (memoryCache.has(normalized)) {
+      return memoryCache.get(normalized) ?? null;
+    }
+    const entry = readPersistentCache()[normalized];
   if (entry) {
     if (entry.data?.title) {
       memoryCache.set(normalized, entry.data);
@@ -223,6 +223,7 @@ export const lookupIsbnMetadata = async (isbn: string): Promise<IsbnBookMetadata
       memoryCache.set(normalized, null);
       return null;
     }
+  }
   }
 
   try {

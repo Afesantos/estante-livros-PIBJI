@@ -70,6 +70,10 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   const [manualIsbn, setManualIsbn] = useState('');
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [lookingUp, setLookingUp] = useState(false);
+  const [lastScannedCode, setLastScannedCode] = useState<string>('');
+  const [lookupStatusMsg, setLookupStatusMsg] = useState<string>('');
+  const [lookupSource, setLookupSource] = useState<string>('');
+  const [lookupFailed, setLookupFailed] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [detected, setDetected] = useState<DetectedBookInfo | null>(null);
@@ -119,13 +123,23 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   }, []);
 
   const processIsbnCode = useCallback(
-    async (rawCode: string) => {
-      if (handledRef.current) return;
+    async (rawCode: string, bypassCache = false) => {
+      if (handledRef.current && !bypassCache) return;
+      const rawDigits = rawCode.replace(/[^0-9Xx]/g, '').toUpperCase();
+      setLastScannedCode(rawDigits || rawCode.trim());
       const cleaned = normalizeIsbn(rawCode);
-      if (!cleaned) return;
+      if (!cleaned) {
+        setLookupFailed(true);
+        setLookupStatusMsg(`Código inválido (${rawDigits || rawCode}). Verifique o dígito verificador do ISBN-10 ou ISBN-13.`);
+        onToast?.('Código lido não é um ISBN válido.', 'err');
+        return;
+      }
       handledRef.current = true;
       stopCamera();
       setLookingUp(true);
+      setLookupFailed(false);
+      setLookupSource('');
+      setLookupStatusMsg(`Consultando Google Books e OpenLibrary para ISBN ${cleaned}...`);
       onBookDetectedRef.current(cleaned);
 
       const already = existingBooksRef.current.some(
@@ -141,7 +155,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       };
 
       try {
-        const meta = await lookupIsbnMetadata(cleaned);
+        const meta = await lookupIsbnMetadata(cleaned, { bypassCache });
         if (meta) {
           info = {
             isbn: cleaned,
@@ -155,9 +169,16 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
             category: meta.categories?.[0] || meta.genre || 'Acervo',
             alreadyInLibrary: already,
           };
+          setLookupSource(meta.source || 'API externa');
+          setLookupStatusMsg(`Dados encontrados via ${meta.source || 'internet'}.`);
+          setLookupFailed(false);
+        } else {
+          setLookupFailed(true);
+          setLookupStatusMsg('Nenhum resultado retornado pelas APIs (ou sem resposta em 2,5s). Você pode tentar novamente.');
         }
       } catch {
-        // Fallback silencioso
+        setLookupFailed(true);
+        setLookupStatusMsg('Falha de rede ao consultar o ISBN na internet.');
       }
 
       setDetected(info);
@@ -178,6 +199,10 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       setManualOpen(false);
       setManualIsbn('');
       setCameraError(null);
+      setLastScannedCode('');
+      setLookupStatusMsg('');
+      setLookupSource('');
+      setLookupFailed(false);
       handledRef.current = false;
       return;
     }
@@ -417,10 +442,26 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
               </p>
             )}
 
-            {lookingUp && (
-              <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-black/75 px-4 py-2 text-xs text-emerald-300">
-                <Sparkles className="w-4 h-4 animate-pulse" />
-                Consultando metadados do ISBN...
+            {(lookingUp || lastScannedCode) && (
+              <div className="mt-3 w-full max-w-sm rounded-2xl bg-black/85 border border-white/20 px-4 py-3 text-left text-xs text-white shadow-lg">
+                <p className="text-[11px] uppercase tracking-wider font-semibold text-emerald-300">
+                  {lookingUp ? 'Buscando na internet' : lookupFailed ? 'Atenção na busca' : 'Último código lido'}
+                </p>
+                <p className="mt-0.5 font-mono text-sm font-semibold text-white">
+                  ISBN {lastScannedCode || detected?.isbn}
+                </p>
+                <p className="mt-1 text-white/80">
+                  {lookupStatusMsg || (lookingUp ? 'Consultando Google Books e OpenLibrary...' : '')}
+                </p>
+                {!lookingUp && lookupFailed && lastScannedCode && (
+                  <button
+                    type="button"
+                    onClick={() => void processIsbnCode(lastScannedCode, true)}
+                    className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-[#C05A2C] hover:bg-[#A64A21] px-3.5 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    Tentar buscar novamente
+                  </button>
+                )}
               </div>
             )}
 
