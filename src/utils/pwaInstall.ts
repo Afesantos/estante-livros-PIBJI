@@ -16,9 +16,26 @@ function notify() {
   listeners.forEach((fn) => fn(deferredPrompt));
 }
 
+export function isRunningStandalone(): boolean {
+  if (typeof window === 'undefined') return false;
+  const standaloneMedia = window.matchMedia?.('(display-mode: standalone)').matches;
+  const iosStandalone = (window.navigator as { standalone?: boolean }).standalone === true;
+  return Boolean(standaloneMedia || iosStandalone);
+}
+
 export function initPwaInstallListener(): void {
   if (typeof window === 'undefined' || initialized) return;
   initialized = true;
+
+  // Se estiver aberto em aba normal do navegador, limpa marca antiga de instalação
+  // caso o usuário tenha desinstalado o atalho no Android.
+  if (!isRunningStandalone()) {
+    try {
+      localStorage.removeItem(INSTALLED_KEY);
+    } catch {
+      // ignora erro de storage
+    }
+  }
 
   window.addEventListener('beforeinstallprompt', (e: Event) => {
     e.preventDefault();
@@ -35,6 +52,16 @@ export function initPwaInstallListener(): void {
     deferredPrompt = null;
     notify();
   });
+
+  // Registra um Service Worker mínimo para liberar o prompt nativo no Android/Chrome
+  if ('serviceWorker' in navigator) {
+    const base = (import.meta.env.BASE_URL || '/estante-livros-PIBJI/').replace(/\/?$/, '/');
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register(`${base}sw.js`, { scope: base }).catch(() => {
+        // ignora falha de registro em ambiente local/dev
+      });
+    });
+  }
 }
 
 export function getDeferredInstallPrompt(): BeforeInstallPromptEvent | null {
@@ -52,15 +79,14 @@ export function subscribeInstallPrompt(listener: Listener): () => void {
 
 export function isAppAlreadyInstalled(): boolean {
   if (typeof window === 'undefined') return false;
-  const standaloneMedia = window.matchMedia?.('(display-mode: standalone)').matches;
-  const iosStandalone = (window.navigator as { standalone?: boolean }).standalone === true;
+  if (isRunningStandalone()) return true;
   let savedInstalled = false;
   try {
     savedInstalled = localStorage.getItem(INSTALLED_KEY) === 'true';
   } catch {
     savedInstalled = false;
   }
-  return Boolean(standaloneMedia || iosStandalone || savedInstalled);
+  return savedInstalled;
 }
 
 export function setInstallDismissed(dismissed: boolean): void {
@@ -85,16 +111,22 @@ export function isInstallDismissed(): boolean {
 
 export async function triggerNativeInstallPrompt(): Promise<'accepted' | 'dismissed' | 'unavailable'> {
   if (!deferredPrompt) return 'unavailable';
-  await deferredPrompt.prompt();
-  const { outcome } = await deferredPrompt.userChoice;
-  if (outcome === 'accepted') {
-    try {
-      localStorage.setItem(INSTALLED_KEY, 'true');
-    } catch {
-      // ignora
+  try {
+    await deferredPrompt.prompt();
+    const { outcome } = await deferredPrompt.userChoice;
+    if (outcome === 'accepted') {
+      try {
+        localStorage.setItem(INSTALLED_KEY, 'true');
+      } catch {
+        // ignora
+      }
     }
+    deferredPrompt = null;
+    notify();
+    return outcome;
+  } catch {
+    deferredPrompt = null;
+    notify();
+    return 'unavailable';
   }
-  deferredPrompt = null;
-  notify();
-  return outcome;
 }
