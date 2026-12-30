@@ -850,6 +850,12 @@ const buildLoanWhatsAppUrl = ({
     }));
   };
 
+  const normalizeShelfLevels = (rawLevels: unknown): number => {
+    const parsed = Number(rawLevels);
+    if (!Number.isFinite(parsed)) return 1;
+    return Math.max(1, Math.min(20, Math.floor(parsed)));
+  };
+
   // Shelves CRUD
   const handleSaveShelf = (
     shelfData: Omit<Bookshelf, 'id'>,
@@ -886,6 +892,7 @@ const buildLoanWhatsAppUrl = ({
             ? ({
                 ...s,
                 ...shelfData,
+                levels: normalizeShelfLevels(shelfData.levels ?? s.levels),
                 ...(admin && ownerOverride?.uid
                   ? {
                       ownerId: ownerOverride.uid,
@@ -909,8 +916,10 @@ const buildLoanWhatsAppUrl = ({
                 email: currentUser.email || undefined,
               }
             : null;
+      const normalizedLevels = normalizeShelfLevels(shelfData.levels);
       const newShelf: Bookshelf = {
         ...shelfData,
+        levels: normalizedLevels,
         ...(baseOwner
           ? {
               ownerId: baseOwner.uid,
@@ -955,6 +964,7 @@ const buildLoanWhatsAppUrl = ({
     }
     const newShelf: Bookshelf = {
       ...shelfData,
+      levels: normalizeShelfLevels(shelfData.levels),
       id: createId('shelf'),
     };
     if (currentUser?.uid) {
