@@ -93,6 +93,21 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   const streamRef = useRef<MediaStream | null>(null);
   const scanTimerRef = useRef<number | null>(null);
   const handledRef = useRef(false);
+  const onBookDetectedRef = useRef(onBookDetected);
+  const existingBooksRef = useRef(existingBooks);
+  const shelvesRef = useRef(shelves);
+
+  useEffect(() => {
+    onBookDetectedRef.current = onBookDetected;
+  }, [onBookDetected]);
+
+  useEffect(() => {
+    existingBooksRef.current = existingBooks;
+  }, [existingBooks]);
+
+  useEffect(() => {
+    shelvesRef.current = shelves;
+  }, [shelves]);
 
   const stopCamera = useCallback(() => {
     if (scanTimerRef.current) {
@@ -102,6 +117,9 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
     }
   }, []);
 
@@ -113,9 +131,9 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       handledRef.current = true;
       stopCamera();
       setLookingUp(true);
-      onBookDetected(cleaned);
+      onBookDetectedRef.current(cleaned);
 
-      const already = existingBooks.some(
+      const already = existingBooksRef.current.some(
         (b) => normalizeIsbn(b.isbn || '') === cleaned
       );
 
@@ -154,7 +172,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       setStep('detected');
       setLookingUp(false);
     },
-    [existingBooks, onBookDetected, stopCamera]
+    [stopCamera]
   );
 
   useEffect(() => {
@@ -169,7 +187,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       return;
     }
 
-    setSelectedShelfId((prev) => prev || shelves[0]?.id || 'shelf_a');
+    setSelectedShelfId((prev) => prev || shelvesRef.current[0]?.id || 'shelf_a');
     if (step !== 'camera') return;
 
     handledRef.current = false;
@@ -210,9 +228,11 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
             formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'],
           });
           scanTimerRef.current = window.setInterval(async () => {
-            if (!videoRef.current || handledRef.current) return;
+            const videoEl = videoRef.current;
+            if (!videoEl || handledRef.current || cancelled) return;
+            if (videoEl.readyState < 2 || videoEl.videoWidth === 0) return;
             try {
-              const codes = await detector.detect(videoRef.current);
+              const codes = await detector.detect(videoEl);
               const match = codes.find((c) => {
                 const digits = (c.rawValue || '').replace(/[^0-9Xx]/g, '');
                 return digits.length === 10 || digits.length === 13;
@@ -240,7 +260,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       cancelled = true;
       stopCamera();
     };
-  }, [open, step, shelves, processIsbnCode, stopCamera]);
+  }, [open, step, stopCamera]);
 
   const toggleTorch = async () => {
     const next = !torchOn;
