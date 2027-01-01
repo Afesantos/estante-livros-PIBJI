@@ -17,7 +17,7 @@ service cloud.firestore {
 
     function isShelfOwner(shelfData) {
       return isSignedIn() && !isAnonymous() &&
-        (shelfData.ownerId == request.auth.uid || isAdmin());
+        (shelfData.ownerId == request.auth.uid || !('ownerId' in shelfData) || shelfData.ownerId == null || shelfData.ownerId == '' || isAdmin());
     }
 
     match /shelves/{shelfId} {
@@ -30,7 +30,7 @@ service cloud.firestore {
       allow read: if isSignedIn();
       allow create: if isSignedIn() && !isAnonymous();
       allow update, delete: if isSignedIn() && !isAnonymous() &&
-        (resource.data.ownerId == request.auth.uid || isAdmin());
+        (resource.data.ownerId == request.auth.uid || !('ownerId' in resource.data) || resource.data.ownerId == null || resource.data.ownerId == '' || isAdmin());
     }
 
     match /loans/{loanId} {
