@@ -97,6 +97,7 @@ export function App() {
   const [data, setData] = useState<LibraryData>(() => loadLibraryData());
   const [activeTab, setActiveTab] = useState<ActiveTab>('catalogo');
   const [showMyShelvesView, setShowMyShelvesView] = useState(false);
+  const [shelfViewMode, setShelfViewMode] = useState<'manage' | 'mine' | 'shared'>('manage');
 
   // Modals & Drawers
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -173,8 +174,8 @@ export function App() {
         setCurrentUser(normalizedUser);
         setAuthModalOpen(false);
         showToast(
-          isAdminUser(normalizedUser)
-            ? `Bem-vindo, ${normalizedUser.name} (Usuário Administrador).`
+          isEffectiveAdmin(normalizedUser)
+            ? `Bem-vindo, ${normalizedUser.name} (Administrador).`
             : `Bem-vindo, ${normalizedUser.name}!`
         );
       })
@@ -214,8 +215,8 @@ export function App() {
           return prev;
         }
         saveStoredUser(normalizedUser);
-        if (isAdminUser(normalizedUser) && (!prev || !isAdminUser(prev))) {
-          showToast(`Sessão iniciada como Usuário Administrador (${normalizedUser.name || normalizedUser.email}).`);
+        if (isEffectiveAdmin(normalizedUser) && (!prev || !isEffectiveAdmin(prev))) {
+          showToast(`Sessão iniciada como Administrador (${normalizedUser.name || normalizedUser.email}).`);
         }
         return normalizedUser;
       });
@@ -1238,9 +1239,15 @@ const buildLoanWhatsAppUrl = ({
     showToast('Acervo de exemplo restaurado.');
   };
 
+  const isEffectiveAdmin = (user: UserProfile | null | undefined): boolean => {
+    if (!user) return false;
+    const email = (user.email || '').trim().toLowerCase();
+    return isAdminUser(user) || user.role === 'admin' || email === 'afesantos@hotmail.com';
+  };
+
   const handleClearAllData = async () => {
     if (!ensureOnline('limpar todos os dados')) return;
-    if (!isAdminUser(currentUser)) {
+    if (!isEffectiveAdmin(currentUser)) {
       showToast('Somente o Administrador pode limpar todos os dados.', 'err');
       return;
     }
@@ -1656,22 +1663,40 @@ const buildLoanWhatsAppUrl = ({
 
         {activeTab === 'estantes' && (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
               <button
                 type="button"
-                onClick={() => setShowMyShelvesView((v) => !v)}
+                onClick={() =>
+                  setShelfViewMode((prev) => (prev === 'mine' ? 'manage' : 'mine'))
+                }
                 className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors ${
-                  showMyShelvesView
+                  shelfViewMode === 'mine'
                     ? 'bg-[#EAE0D0] text-[#1D221F]'
                     : 'bg-[#24473A] text-white hover:bg-[#1C382E]'
                 }`}
               >
                 <Library className="h-4 w-4" />
-                <span>{showMyShelvesView ? 'Voltar para Gerenciar Estantes' : 'Minhas Estantes'}</span>
+                <span>{shelfViewMode === 'mine' ? 'Gerenciar Estantes' : 'Minhas Estantes'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setShelfViewMode((prev) => (prev === 'shared' ? 'manage' : 'shared'))
+                }
+                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors ${
+                  shelfViewMode === 'shared'
+                    ? 'bg-[#EAE0D0] text-[#1D221F]'
+                    : 'border border-[#D8CEBC] bg-white text-[#1D221F] hover:bg-[#F5EFE6]'
+                }`}
+              >
+                <Library className="h-4 w-4" />
+                <span>{shelfViewMode === 'shared' ? 'Gerenciar Estantes' : 'Estantes Compartilhadas'}</span>
               </button>
             </div>
-            {showMyShelvesView ? (
+            {shelfViewMode !== 'manage' ? (
               <MyShelvesShelfView
+                mode={shelfViewMode}
+                sharedShelfIds={sharedShelfIds}
                 shelves={visibleShelves}
                 books={visibleBooks}
                 loans={visibleLoans}
@@ -1683,11 +1708,8 @@ const buildLoanWhatsAppUrl = ({
                   setEditingBook(null);
                   setBookFormOpen(true);
                 }}
-                onBack={() => setShowMyShelvesView(false)}
-                onCreateShelf={() => {
-                  setShowMyShelvesView(false);
-                  setActiveTab('estantes');
-                }}
+                onBack={() => setShelfViewMode('manage')}
+                onCreateShelf={() => setShelfViewMode('manage')}
               />
             ) : (
               <BookshelfMapView
@@ -1705,7 +1727,7 @@ const buildLoanWhatsAppUrl = ({
             canManageShelf={(shelfId: string) =>
               canManageShelf(currentUser, mergedShelfOwners[shelfId])
             }
-            isAdmin={isAdminUser(currentUser)}
+            isAdmin={isEffectiveAdmin(currentUser)}
             currentUserId={currentUser?.uid || ''}
             currentUserName={currentUser?.name || 'Usuário'}
             currentUserEmail={currentUser?.email || ''}
@@ -1857,7 +1879,7 @@ const buildLoanWhatsAppUrl = ({
         userName={currentUser?.isAnonymous ? 'Visitante Anônimo' : currentUser?.name}
         userEmail={currentUser?.email}
         isAnonymous={Boolean(currentUser?.isAnonymous)}
-        isAdmin={isAdminUser(currentUser)}
+        isAdmin={isEffectiveAdmin(currentUser)}
         sharedShelvesCount={sharedShelfIds.filter((id) => data.shelves.some((s) => s.id === id)).length}
         userShelves={userShelvesForSettings}
         onToggleShelfSharing={handleToggleShelfSharing}
@@ -1945,8 +1967,8 @@ const buildLoanWhatsAppUrl = ({
           showToast(
             normalizedUser.isAnonymous
               ? 'Modo anônimo ativado (somente estantes compartilhadas).'
-              : isAdminUser(normalizedUser)
-                ? `Bem-vindo, ${normalizedUser.name || normalizedUser.email} (Usuário Administrador).`
+              : isEffectiveAdmin(normalizedUser)
+                ? `Bem-vindo, ${normalizedUser.name || normalizedUser.email} (Administrador).`
                 : `Bem-vindo, ${normalizedUser.name || normalizedUser.email}!`
           );
         }}

@@ -17,6 +17,8 @@ interface MyShelvesShelfViewProps {
   shelves: Bookshelf[];
   books: Book[];
   loans: LoanRecord[];
+  mode?: 'mine' | 'shared';
+  sharedShelfIds?: string[];
   currentUserId?: string;
   shelfOwners?: Record<string, string>;
   onSelectBook: (book: Book) => void;
@@ -32,6 +34,8 @@ export const MyShelvesShelfView: React.FC<MyShelvesShelfViewProps> = ({
   shelves,
   books,
   loans,
+  mode = 'mine',
+  sharedShelfIds = [],
   currentUserId,
   shelfOwners = {},
   onSelectBook,
@@ -39,7 +43,19 @@ export const MyShelvesShelfView: React.FC<MyShelvesShelfViewProps> = ({
   onBack,
   onCreateShelf,
 }) => {
+  const sharedSet = useMemo(() => new Set(sharedShelfIds), [sharedShelfIds]);
+
   const myShelves = useMemo(() => {
+    if (mode === 'shared') {
+      return shelves.filter((s) => {
+        const ownerId =
+          shelfOwners[s.id] ||
+          (s as Bookshelf & { ownerId?: string }).ownerId ||
+          '';
+        const flaggedShared = Boolean((s as Bookshelf & { isShared?: boolean }).isShared);
+        return sharedSet.has(s.id) || flaggedShared || (currentUserId && ownerId && ownerId !== currentUserId);
+      });
+    }
     if (!currentUserId) return shelves;
     const owned = shelves.filter((s) => {
       const ownerId =
@@ -49,7 +65,7 @@ export const MyShelvesShelfView: React.FC<MyShelvesShelfViewProps> = ({
       return !ownerId || ownerId === currentUserId;
     });
     return owned.length > 0 ? owned : shelves;
-  }, [shelves, shelfOwners, currentUserId]);
+  }, [shelves, shelfOwners, currentUserId, mode, sharedSet]);
 
   const [selectedShelfId, setSelectedShelfId] = useState<string>(
     myShelves[0]?.id || ''
@@ -129,10 +145,10 @@ export const MyShelvesShelfView: React.FC<MyShelvesShelfViewProps> = ({
       <div className="rounded-2xl border border-[#E5DDD0] bg-[#FAF6F0] p-8 text-center">
         <Library className="mx-auto mb-3 h-10 w-10 text-[#9B8F80]" />
         <h3 className="text-base font-semibold text-[#1D221F]">
-          Você ainda não possui estantes cadastradas
+          {mode === 'shared' ? 'Nenhuma estante compartilhada disponível' : 'Você ainda não possui estantes cadastradas'}
         </h3>
         <p className="mt-1 text-sm text-[#6B6257]">
-          Cadastre sua primeira estante para visualizar e organizar seus livros aqui.
+          {mode === 'shared' ? 'Quando houver estantes compartilhadas com você, elas aparecerão aqui.' : 'Cadastre sua primeira estante para visualizar e organizar seus livros aqui.'}
         </p>
         {(onCreateShelf || onBack) && (
           <button
@@ -165,7 +181,7 @@ export const MyShelvesShelfView: React.FC<MyShelvesShelfViewProps> = ({
           )}
           <div className="min-w-0">
             <h2 className="truncate text-xl font-semibold tracking-tight text-[#1D221F]">
-              Minha Estante
+              {mode === 'shared' ? 'Estantes Compartilhadas' : 'Minha Estante'}
             </h2>
             <p className="truncate text-xs text-[#6B6257]">
               {activeShelf?.name || 'Estante Principal'} · {stats.total}{' '}
