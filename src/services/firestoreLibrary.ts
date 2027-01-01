@@ -151,3 +151,86 @@ export async function transferShelfOwnershipInFirestore(
     throw err;
   }
 }
+
+import type { Book, Bookshelf, LibraryData, LoanRecord } from '../types';
+
+export interface CloudLibrarySnapshot {
+  shelves: Bookshelf[];
+  books: Book[];
+  loans: LoanRecord[];
+  updatedAt?: string;
+}
+
+function getUserLibraryDocRef(uid: string) {
+  const db = getFirestoreDb();
+  return doc(db, 'users', uid, 'library', 'state');
+}
+
+/**
+ * Carrega o acervo completo (shelves, books, loans) do utilizador autenticado no Firestore.
+ */
+export async function fetchUserLibraryFromFirestore(uid: string): Promise<CloudLibrarySnapshot | null> {
+  if (!uid) return null;
+  const auth = getAuth();
+  if (typeof auth.authStateReady === 'function') {
+    await auth.authStateReady();
+  }
+  if (!auth.currentUser) return null;
+
+  const { getDoc } = await import('firebase/firestore');
+  const snap = await getDoc(getUserLibraryDocRef(uid));
+  if (!snap.exists()) return null;
+
+  const raw = snap.data() as Partial<CloudLibrarySnapshot> & { updatedAt?: { toDate?: () => Date } };
+  return {
+    shelves: Array.isArray(raw.shelves) ? raw.shelves : [],
+    books: Array.isArray(raw.books) ? raw.books : [],
+    loans: Array.isArray(raw.loans) ? raw.loans : [],
+    updatedAt:
+      typeof raw.updatedAt === 'string'
+        ? raw.updatedAt
+        : raw.updatedAt && typeof raw.updatedAt.toDate === 'function'
+          ? raw.updatedAt.toDate().toISOString()
+          : undefined,
+  };
+}
+
+/**
+ * Grava/sincroniza o acervo completo do utilizador autenticado no Firestore.
+ */
+export async function syncUserLibraryToFirestore(
+  uid: string,
+  data: LibraryData,
+  ownerMeta?: { name?: string | null; email?: string | null }
+): Promise<void> {
+  if (!uid) return;
+  const auth = getAuth();
+  if (typeof auth.authStateReady === 'function') {
+    await auth.authStateReady();
+  }
+  if (!auth.currentUser || auth.currentUser.uid !== uid) return;
+
+  const shelvesWithOwner = (data.shelves || []).map((s) => ({
+    ...s,
+    ownerId: (s as Bookshelf & { ownerId?: string }).ownerId || uid,
+  }));
+
+  const booksWithOwner = (data.books || []).map((b) => ({
+    ...b,
+    ownerId: (b as Book & { ownerId?: string }).ownerId || uid,
+  }));
+
+  await setDoc(
+    getUserLibraryDocRef(uid),
+    {
+      ownerId: uid,
+      ownerName: ownerMeta?.name || auth.currentUser.displayName || null,
+      ownerEmail: ownerMeta?.email || auth.currentUser.email || null,
+      shelves: shelvesWithOwner,
+      books: booksWithOwner,
+      loans: data.loans || [],
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+}

@@ -85,7 +85,13 @@ import {
   signInWithGoogle,
   signOutFromFirebase,
 } from './services/firebaseAuth';
-import { fetchShelfOwnersFromFirestore, transferShelfOwnershipInFirestore } from './services/firestoreLibrary';
+import {
+  fetchShelfOwnersFromFirestore,
+  fetchUserLibraryFromFirestore,
+  syncUserLibraryToFirestore,
+  transferShelfOwnershipInFirestore,
+} from './services/firestoreLibrary';
+import { isFirebaseConfigured } from './services/firebaseAuth';
 import { UserProfile } from './types/cloud';
 import {
   buildOwnerFromUser,
@@ -492,6 +498,8 @@ const buildLoanWhatsAppUrl = ({
   };
 
   const [sqliteReady, setSqliteReady] = useState(false);
+  const cloudHydratedForUidRef = useRef<string | null>(null);
+  const cloudSyncTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -532,7 +540,93 @@ const buildLoanWhatsAppUrl = ({
     } catch (err) {
       console.error('Falha ao salvar dados da biblioteca:', err);
     }
-  }, [data, sqliteReady]);
+
+    const uid = currentUser?.uid;
+    if (!uid || currentUser?.isAnonymous || !isFirebaseConfigured()) return;
+    if (cloudHydratedForUidRef.current !== uid) return;
+
+    if (cloudSyncTimerRef.current !== null) {
+      window.clearTimeout(cloudSyncTimerRef.current);
+    }
+    cloudSyncTimerRef.current = window.setTimeout(() => {
+      cloudSyncTimerRef.current = null;
+      void syncUserLibraryToFirestore(uid, data, {
+        name: currentUser.name,
+        email: currentUser.email,
+      }).catch((err) => {
+        console.error('[App] Falha ao sincronizar acervo com Firestore:', err);
+      });
+    }, 900);
+
+    return () => {
+      if (cloudSyncTimerRef.current !== null) {
+        window.clearTimeout(cloudSyncTimerRef.current);
+        cloudSyncTimerRef.current = null;
+      }
+    };
+  }, [data, sqliteReady, currentUser]);
+
+  useEffect(() => {
+    const uid = currentUser?.uid;
+    if (!sqliteReady || !uid || currentUser?.isAnonymous || !isFirebaseConfigured()) return;
+    if (cloudHydratedForUidRef.current === uid) return;
+
+    let active = true;
+    fetchUserLibraryFromFirestore(uid)
+      .then((cloud) => {
+        if (!active) return;
+        cloudHydratedForUidRef.current = uid;
+
+        if (cloud && (cloud.shelves.length > 0 || cloud.books.length > 0 || cloud.loans.length > 0)) {
+          setData((prev) => {
+            const hasLocalData = prev.shelves.length > 0 || prev.books.length > 0 || prev.loans.length > 0;
+            if (!hasLocalData) {
+              return {
+                ...prev,
+                shelves: cloud.shelves,
+                books: cloud.books,
+                loans: cloud.loans,
+              };
+            }
+            const shelfMap = new Map(cloud.shelves.map((s) => [s.id, s]));
+            prev.shelves.forEach((s) => {
+              if (!shelfMap.has(s.id)) shelfMap.set(s.id, s);
+            });
+            const bookMap = new Map(cloud.books.map((b) => [b.id, b]));
+            prev.books.forEach((b) => {
+              if (!bookMap.has(b.id)) bookMap.set(b.id, b);
+            });
+            const loanMap = new Map(cloud.loans.map((l) => [l.id, l]));
+            prev.loans.forEach((l) => {
+              if (!loanMap.has(l.id)) loanMap.set(l.id, l);
+            });
+            return {
+              ...prev,
+              shelves: Array.from(shelfMap.values()),
+              books: Array.from(bookMap.values()),
+              loans: Array.from(loanMap.values()),
+            };
+          });
+        } else {
+          setData((prev) => {
+            if (prev.shelves.length > 0 || prev.books.length > 0 || prev.loans.length > 0) {
+              void syncUserLibraryToFirestore(uid, prev, {
+                name: currentUser.name,
+                email: currentUser.email,
+              }).catch(() => {});
+            }
+            return prev;
+          });
+        }
+      })
+      .catch((err) => {
+        console.error('[App] Falha ao carregar acervo do Firestore:', err);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [currentUser, sqliteReady]);
 
   useEffect(() => {
     if (deletedShelfIds.length === 0) return;
