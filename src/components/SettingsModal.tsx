@@ -13,6 +13,7 @@ export interface SettingsModalProps {
   totalShelves: number;
   totalLoans: number;
   onClearAllData: () => void | Promise<void>;
+  onClearCatalogBooks?: () => void | Promise<void>;
   isAppInstalled?: boolean;
   onOpenInstallGuide?: () => void;
   userName?: string;
@@ -35,6 +36,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   totalShelves,
   totalLoans,
   onClearAllData,
+  onClearCatalogBooks,
   isAppInstalled = false,
   onOpenInstallGuide,
   userName,
@@ -225,19 +227,52 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           )}
 
-          {/* Limpeza de dados */}
-          <div className="flex items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50/70 p-3.5">
+          {/* Limpeza de dados e Catálogo (restrito ao Administrador) */}
+          {onClearCatalogBooks && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-amber-900">Limpar livros do Catálogo</p>
+                <p className="text-xs text-amber-800">
+                  Exclui todos os livros do Catálogo e banco de dados (restrito ao Administrador).
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={!isAdmin}
+                onClick={() => {
+                  if (!isAdmin) return;
+                  if (window.confirm('Tem certeza que deseja excluir todos os livros do Catálogo e do banco de dados?')) {
+                    void onClearCatalogBooks();
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Excluir Livros
+              </button>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50/70 p-3.5">
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-red-900">Limpar todos os dados</p>
-              <p className="text-xs text-red-700">Ação restrita ao Administrador.</p>
+              <p className="text-sm font-semibold text-red-900">Zerar todas as informações do app</p>
+              <p className="text-xs text-red-700">
+                Remove livros, estantes, empréstimos e cache local (restrito ao Administrador).
+              </p>
             </div>
             <button
               type="button"
-              onClick={() => void onClearAllData()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-red-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-800 cursor-pointer"
+              disabled={!isAdmin}
+              onClick={() => {
+                if (!isAdmin) return;
+                if (window.confirm('Tem certeza que deseja ZERAR todas as informações do app? Esta ação não pode ser desfeita.')) {
+                  void onClearAllData();
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-red-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
             >
               <Trash2 className="h-3.5 w-3.5" />
-              Limpar
+              Zerar App
             </button>
           </div>
         </div>

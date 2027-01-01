@@ -606,9 +606,14 @@ const buildLoanWhatsAppUrl = ({
 
   const visibleBooks = useMemo(() => {
     if (currentUser?.isAnonymous) {
-      return data.books.filter((b) => visibleShelfIds.has(b.shelfId));
+      const fromVisibleShelves = data.books.filter((b) => visibleShelfIds.has(b.shelfId));
+      const pool = fromVisibleShelves.length > 0 ? fromVisibleShelves : data.books;
+      return pool.slice(0, 2);
     }
-    return data.books;
+    if (isEffectiveAdmin(currentUser)) {
+      return data.books;
+    }
+    return data.books.filter((b) => visibleShelfIds.has(b.shelfId));
   }, [currentUser, data.books, visibleShelfIds]);
 
   const visibleBookIds = useMemo(
@@ -1267,6 +1272,25 @@ const buildLoanWhatsAppUrl = ({
     return isAdminUser(user) || user.role === 'admin' || email === 'afesantos@hotmail.com';
   };
 
+  const handleClearCatalogBooks = async () => {
+    if (!ensureOnline('limpar os livros do Catálogo')) return;
+    if (!isEffectiveAdmin(currentUser)) {
+      showToast('Somente o Administrador pode limpar os livros do Catálogo.', 'err');
+      return;
+    }
+    data.books.forEach((b) => removeBookOwnerInfo(b.id));
+    const clearedData: LibraryData = {
+      ...data,
+      books: [],
+      loans: [],
+    };
+    await clearAllLibraryData(clearedData);
+    setData(clearedData);
+    setSelectedBookId(null);
+    setHighlightedBookId(null);
+    showToast('Todos os livros do Catálogo e banco de dados foram excluídos.');
+  };
+
   const handleClearAllData = async () => {
     if (!ensureOnline('limpar todos os dados')) return;
     if (!isEffectiveAdmin(currentUser)) {
@@ -1891,6 +1915,7 @@ const buildLoanWhatsAppUrl = ({
         totalShelves={data.shelves.length}
         totalLoans={data.loans.length}
         onClearAllData={handleClearAllData}
+        onClearCatalogBooks={handleClearCatalogBooks}
         isAppInstalled={isAppAlreadyInstalled()}
         onOpenInstallGuide={() => setInstallBannerOpen(true)}
         userName={currentUser?.isAnonymous ? 'Visitante Anônimo' : currentUser?.name}
