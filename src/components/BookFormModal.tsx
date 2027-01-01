@@ -239,6 +239,8 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
   const [showDetails, setShowDetails] = useState(false);
   const [fetching, setFetching] = useState(false);
   const [fetchMsg, setFetchMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const cleanedIsbnInput = cleanIsbn(isbn);
   const isbn13Valido = isValidIsbn13(cleanedIsbnInput);
@@ -250,6 +252,8 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
   useEffect(() => {
     if (!open) return;
     setFetchMsg(null);
+    setSaveError(null);
+    setSaving(false);
     setShowNewShelf(false);
     setNewShelfName('');
     setNewShelfCode('');
@@ -558,42 +562,70 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     if (!showDetails) return;
-    if (!title.trim() || !author.trim()) return;
-    saveRememberedShelfId(shelfId);
-    const finalIsbn = isbn.trim() || generateInternalCode(existingBooks.length + 1);
-    onSave(
-      {
-        title: title.trim(),
-        subtitle: subtitle.trim() || undefined,
-        author: author.trim(),
-        isbn:
-          cleanIsbn(finalIsbn).length >= 10 && !finalIsbn.toUpperCase().startsWith('EXL-')
-            ? cleanIsbn(finalIsbn)
-            : finalIsbn.trim(),
-        publisher: publisher.trim() || undefined,
-        year: year ? Number(year) : undefined,
-        pages: pages ? Number(pages) : undefined,
-        genre: genre.trim() || 'Geral',
-        language: language.trim() || 'Português',
-        coverUrl: coverUrl.trim() || undefined,
-        spineColor,
-        readStatus,
-        rating: rating > 0 ? rating : undefined,
-        synopsis: synopsis.trim() || undefined,
-        notes: notes.trim() || undefined,
-        shelfId,
-        shelfLevel: Math.max(1, Math.min(maxLevels, shelfLevel)),
-        position: Math.max(1, position),
-        finishedAt:
-          readStatus === 'lido'
-            ? editingBook?.finishedAt || new Date().toISOString().slice(0, 10)
-            : undefined,
-      },
-      editingBook?.id,
-      editingBook ? 1 : quantity
-    );
-    onClose();
+    setSaveError(null);
+
+    if (!title.trim() || !author.trim()) {
+      setSaveError('Informe o título e o autor do livro antes de salvar.');
+      return;
+    }
+
+    const effectiveShelfId = shelfId || shelves[0]?.id || '';
+    if (!effectiveShelfId || !shelves.some((s) => s.id === effectiveShelfId)) {
+      setSaveError('É necessário incluir pelo menos uma estante para o registro do livro.');
+      if (onCreateShelf) {
+        setShowNewShelf(true);
+      }
+      return;
+    }
+
+    const clampedLevel = Math.max(1, Math.min(maxLevels, Number(shelfLevel) || 1));
+    const safePosition = Math.max(1, Number(position) || 1);
+
+    setSaving(true);
+    try {
+      saveRememberedShelfId(effectiveShelfId);
+      const finalIsbn = isbn.trim() || generateInternalCode(existingBooks.length + 1);
+      onSave(
+        {
+          title: title.trim(),
+          subtitle: subtitle.trim() || undefined,
+          author: author.trim(),
+          isbn:
+            cleanIsbn(finalIsbn).length >= 10 && !finalIsbn.toUpperCase().startsWith('EXL-')
+              ? cleanIsbn(finalIsbn)
+              : finalIsbn.trim(),
+          publisher: publisher.trim() || undefined,
+          year: year ? Number(year) : undefined,
+          pages: pages ? Number(pages) : undefined,
+          genre: genre.trim() || 'Geral',
+          language: language.trim() || 'Português',
+          coverUrl: coverUrl.trim() || undefined,
+          spineColor,
+          readStatus,
+          rating: rating > 0 ? rating : undefined,
+          synopsis: synopsis.trim() || undefined,
+          notes: notes.trim() || undefined,
+          shelfId: effectiveShelfId,
+          shelfLevel: clampedLevel,
+          position: safePosition,
+          finishedAt:
+            readStatus === 'lido'
+              ? editingBook?.finishedAt || new Date().toISOString().slice(0, 10)
+              : undefined,
+        },
+        editingBook?.id,
+        editingBook ? 1 : quantity
+      );
+      onClose();
+    } catch (err) {
+      setSaveError(
+        err instanceof Error ? err.message : 'Não foi possível salvar o livro. Tente novamente.'
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
   if (!open) return null;
@@ -964,7 +996,7 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
                 <div className="p-4 rounded-2xl bg-[#FAFAFA] border border-[#EAEAEA] space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold uppercase tracking-wider text-[#4B534E]">
-                      Localização na Estante
+                      Estante e Prateleira de destino
                     </span>
                     {selectedShelf && (
                       <span className="font-mono text-xs font-semibold text-[#24473A] bg-[#E3ECE7] px-2 py-0.5 rounded">
@@ -1281,16 +1313,25 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
 
                 {/* Inline primary submit button inside result section */}
                 <div className="pt-2">
+                  {saveError && (
+                    <div className="mb-3 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800">
+                      <AlertTriangle className="h-4 w-4 shrink-0" />
+                      <span>{saveError}</span>
+                    </div>
+                  )}
                   <button
                     ref={submitButtonRef}
                     type="submit"
-                    className="w-full py-3.5 px-5 rounded-xl bg-[#B85C38] hover:bg-[#97482A] text-white text-sm font-semibold transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#24473A]"
+                    disabled={saving}
+                    className="w-full py-3.5 px-5 rounded-xl bg-[#B85C38] hover:bg-[#97482A] disabled:opacity-60 text-white text-sm font-semibold transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#24473A]"
                   >
-                    {editingBook
-                      ? 'Salvar alterações'
-                      : quantity > 1
-                        ? `Adicionar ${quantity} exemplares`
-                        : 'Adicionar à estante'}
+                    {saving
+                      ? 'Salvando...'
+                      : editingBook
+                        ? 'Salvar alterações'
+                        : quantity > 1
+                          ? `Adicionar ${quantity} exemplares`
+                          : 'Adicionar à estante'}
                   </button>
                 </div>
               </section>
