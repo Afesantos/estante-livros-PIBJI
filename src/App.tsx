@@ -675,6 +675,18 @@ const buildLoanWhatsAppUrl = ({
     return merged;
   }, [shelfOwners, data.shelves]);
 
+  const userEditableShelves = useMemo(() => {
+    if (isEffectiveAdmin(currentUser)) return visibleShelves;
+    if (!currentUser?.uid) return visibleShelves;
+    return visibleShelves.filter((s) => {
+      const ownerId =
+        mergedShelfOwners[s.id] ||
+        (s as Bookshelf & { ownerId?: string }).ownerId ||
+        '';
+      return !ownerId || ownerId === currentUser.uid;
+    });
+  }, [currentUser, visibleShelves, mergedShelfOwners]);
+
   const availableOwners = useMemo<ShelfOwnerMeta[]>(() => {
     const adminEmail = getAdminEmail();
     const map = new Map<string, ShelfOwnerMeta>();
@@ -1904,19 +1916,7 @@ const buildLoanWhatsAppUrl = ({
         open={scannerOpen}
         onClose={() => setScannerOpen(false)}
         existingBooks={data.books}
-        shelves={
-          editingBook
-            ? visibleShelves
-            : isEffectiveAdmin(currentUser)
-              ? visibleShelves
-              : visibleShelves.filter((s) => {
-                  const ownerId =
-                    mergedShelfOwners[s.id] ||
-                    (s as Bookshelf & { ownerId?: string }).ownerId ||
-                    '';
-                  return !currentUser?.uid || !ownerId || ownerId === currentUser.uid;
-                })
-        }
+        shelves={userEditableShelves}
         onBookDetected={(isbn) => {
           setPrefillIsbn(isbn);
         }}
@@ -2052,7 +2052,7 @@ const buildLoanWhatsAppUrl = ({
         prefillIsbn={prefillIsbn}
         preferredShelfId={preferredShelfId}
         isCopyMode={isCopyPrefill}
-        shelves={data.shelves}
+        shelves={editingBook ? visibleShelves : userEditableShelves}
         existingBooks={data.books}
         onOpenScanner={() => {
                   if (!ensureShelfForBookFlow('scan')) return;

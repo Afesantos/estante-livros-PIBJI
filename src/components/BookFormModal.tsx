@@ -338,7 +338,7 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
       setPosition(sId ? getNextAvailablePosition(existingBooks, sId, 1) : 1);
       setQuantity(1);
     }
-  }, [open, editingBook, prefillLookup, prefillIsbn, preferredShelfId, shelves]);
+  }, [open, editingBook, prefillLookup, prefillIsbn, preferredShelfId, shelves.length]);
 
   useEffect(() => {
     if (!open || editingBook || prefillLookup || !prefillIsbn) return;
