@@ -87,7 +87,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   {userName || (isAnonymous ? 'Visitante Anônimo' : 'Usuário')}
                   {isAdmin && (
                     <span className="ml-2 inline-flex items-center rounded-full bg-[#24473A] px-2 py-0.5 text-[10px] font-semibold text-white align-middle">
-                      Usuário Administrador
+                      Administrador
                     </span>
                   )}
                 </p>
