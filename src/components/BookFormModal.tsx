@@ -1255,12 +1255,12 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
                       ) : (
                         <div className="flex flex-col items-center gap-1 text-[#767E78] px-1 text-center">
                           <Camera className="w-5 h-5" />
-                          <span className="text-[10px] leading-tight">Enviar capa</span>
+                          <span className="text-[10px] leading-tight">Tirar foto da capa</span>
                         </div>
                       )}
                       <div className="absolute inset-0 bg-[#1D221F]/55 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white text-[10px] font-medium gap-1">
                         <Camera className="w-4 h-4" />
-                        <span>Abrir câmera</span>
+                        <span>Tirar foto da capa</span>
                       </div>
                     </button>
                     <input
@@ -1271,25 +1271,13 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
                       onChange={handleCoverFileChange}
                       className="hidden"
                     />
-                    <div className="flex-1 min-w-0 space-y-2">
-                      <div>
-                        <label className="block text-xs font-medium text-[#4B534E] mb-1">
-                          Capa do livro
-                        </label>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setCameraOpen(true)}
-                          className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E0E0E0] bg-white hover:bg-[#FAFAFA] text-[#1D221F] text-xs font-medium whitespace-nowrap transition-colors cursor-pointer"
-                        >
-                          <Camera className="w-3.5 h-3.5 text-[#B85C38] shrink-0" />
-                          <span>Tirar foto da capa</span>
-                        </button>
-                        <span className="text-[11px] text-[#767E78]">
-                          Com ajuste de corte após a foto.
-                        </span>
-                      </div>
+                    <div className="flex-1 min-w-0 space-y-1">
+                      <label className="block text-xs font-medium text-[#4B534E]">
+                        Capa do livro
+                      </label>
+                      <p className="text-[11px] text-[#767E78]">
+                        Com ajuste de corte após a foto.
+                      </p>
                     </div>
                   </div>
 
