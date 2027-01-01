@@ -75,12 +75,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setMode('login');
     setName('');
     try {
-      const saved = window.localStorage.getItem(REMEMBER_EMAIL_KEY) || '';
-      setEmail(saved);
-      setRememberMe(true);
+      window.localStorage.removeItem(REMEMBER_EMAIL_KEY);
     } catch {
-      setEmail('');
+      // Ignora falha de quota
     }
+    setEmail('');
+    setRememberMe(false);
     setPassword('');
     setConfirmPassword('');
     setShowPassword(false);
@@ -145,11 +145,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   const persistRememberEmail = (value: string) => {
     try {
-      if (rememberMe && value.trim()) {
-        window.localStorage.setItem(REMEMBER_EMAIL_KEY, value.trim());
-      } else {
-        window.localStorage.removeItem(REMEMBER_EMAIL_KEY);
-      }
+      window.localStorage.removeItem(REMEMBER_EMAIL_KEY);
+      void value;
     } catch {
       // Ignora falha de quota
     }
@@ -577,7 +574,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="exemplo@email.com"
-                  autoComplete={mode === 'login' ? 'username' : 'email'}
+                  autoComplete="off"
+                  name="ex_libris_auth_identifier"
                   className="w-full bg-transparent text-sm text-[#1D221F] placeholder:text-[#767E78] focus:outline-none py-1"
                 />
               </div>
@@ -598,7 +596,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="••••••••••••"
-                      autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                      autoComplete="new-password"
+                      name="ex_libris_auth_secret"
                       className="w-full bg-transparent text-sm text-[#1D221F] placeholder:text-[#767E78] focus:outline-none py-1"
                     />
                     <button
