@@ -1904,7 +1904,19 @@ const buildLoanWhatsAppUrl = ({
         open={scannerOpen}
         onClose={() => setScannerOpen(false)}
         existingBooks={data.books}
-        shelves={data.shelves}
+        shelves={
+          editingBook
+            ? visibleShelves
+            : isEffectiveAdmin(currentUser)
+              ? visibleShelves
+              : visibleShelves.filter((s) => {
+                  const ownerId =
+                    mergedShelfOwners[s.id] ||
+                    (s as Bookshelf & { ownerId?: string }).ownerId ||
+                    '';
+                  return !currentUser?.uid || !ownerId || ownerId === currentUser.uid;
+                })
+        }
         onBookDetected={(isbn) => {
           setPrefillIsbn(isbn);
         }}
@@ -2038,6 +2050,7 @@ const buildLoanWhatsAppUrl = ({
         editingBook={editingBook}
         prefillLookup={prefillLookup}
         prefillIsbn={prefillIsbn}
+        preferredShelfId={preferredShelfId}
         isCopyMode={isCopyPrefill}
         shelves={data.shelves}
         existingBooks={data.books}

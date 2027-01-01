@@ -57,6 +57,7 @@ interface BookFormModalProps {
   editingBook?: Book | null;
   prefillLookup?: IsbnLookupResult | null;
   prefillIsbn?: string;
+  preferredShelfId?: string;
   isCopyMode?: boolean;
   shelves: Bookshelf[];
   existingBooks: Book[];
@@ -199,6 +200,7 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
   editingBook,
   prefillLookup,
   prefillIsbn,
+  preferredShelfId,
   shelves,
   existingBooks,
   onOpenScanner,
@@ -302,7 +304,10 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
       setRating(0);
       setSynopsis(prefillLookup.synopsis || '');
       setNotes('');
-      const sId = getRememberedShelfId(shelves);
+      const sId =
+        preferredShelfId && shelves.some((s) => s.id === preferredShelfId)
+          ? preferredShelfId
+          : getRememberedShelfId(shelves);
       setShelfId(sId);
       setShelfLevel(1);
       setPosition(sId ? getNextAvailablePosition(existingBooks, sId, 1) : 1);
@@ -324,13 +329,16 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
       setRating(0);
       setSynopsis('');
       setNotes('');
-      const sId = getRememberedShelfId(shelves);
+      const sId =
+        preferredShelfId && shelves.some((s) => s.id === preferredShelfId)
+          ? preferredShelfId
+          : getRememberedShelfId(shelves);
       setShelfId(sId);
       setShelfLevel(1);
       setPosition(sId ? getNextAvailablePosition(existingBooks, sId, 1) : 1);
       setQuantity(1);
     }
-  }, [open, editingBook, prefillLookup, prefillIsbn, shelves]);
+  }, [open, editingBook, prefillLookup, prefillIsbn, preferredShelfId, shelves]);
 
   useEffect(() => {
     if (!open || editingBook || prefillLookup || !prefillIsbn) return;
@@ -619,7 +627,10 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
         editingBook?.id,
         editingBook ? 1 : quantity
       );
-      onClose();
+      setSaving(false);
+      window.setTimeout(() => {
+        onClose();
+      }, 0);
     } catch (err) {
       setSaveError(
         err instanceof Error ? err.message : 'Não foi possível salvar o livro. Tente novamente.'
