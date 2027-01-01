@@ -1274,15 +1274,8 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
                     <div className="flex-1 min-w-0 space-y-2">
                       <div>
                         <label className="block text-xs font-medium text-[#4B534E] mb-1">
-                          Capa do livro (tire uma foto ou informe a URL)
+                          Capa do livro
                         </label>
-                        <input
-                          type="url"
-                          value={coverUrl}
-                          onChange={(e) => setCoverUrl(e.target.value)}
-                          placeholder="https://..."
-                          className="w-full px-3.5 py-2 rounded-xl border border-[#E0E0E0] bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#24473A]/20"
-                        />
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
                         <button
