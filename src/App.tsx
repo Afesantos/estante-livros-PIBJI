@@ -97,7 +97,7 @@ export function App() {
   const [data, setData] = useState<LibraryData>(() => loadLibraryData());
   const [activeTab, setActiveTab] = useState<ActiveTab>('catalogo');
   const [showMyShelvesView, setShowMyShelvesView] = useState(false);
-  const [shelfViewMode, setShelfViewMode] = useState<'manage' | 'mine' | 'shared'>('manage');
+  const [shelfViewMode, setShelfViewMode] = useState<'mine' | 'shared'>('mine');
 
   // Modals & Drawers
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -1689,25 +1689,27 @@ const buildLoanWhatsAppUrl = ({
                 <span>Estantes Compartilhadas</span>
               </button>
             </div>
-            {shelfViewMode !== 'manage' ? (
-              <MyShelvesShelfView
-                mode={shelfViewMode}
-                sharedShelfIds={sharedShelfIds}
-                shelves={visibleShelves}
-                books={visibleBooks}
-                loans={visibleLoans}
-                currentUserId={currentUser?.uid}
-                shelfOwners={mergedShelfOwners}
-                onSelectBook={(b) => setSelectedBookId(b.id)}
-                onAddBook={() => {
-                  if (!ensureShelfForBookFlow('save')) return;
-                  setEditingBook(null);
-                  setBookFormOpen(true);
-                }}
-                onBack={() => setShelfViewMode('manage')}
-                onCreateShelf={() => setShelfViewMode('manage')}
-              />
-            ) : (
+            <MyShelvesShelfView
+              mode={shelfViewMode}
+              sharedShelfIds={sharedShelfIds}
+              shelves={visibleShelves}
+              books={visibleBooks}
+              loans={visibleLoans}
+              currentUserId={currentUser?.uid}
+              shelfOwners={mergedShelfOwners}
+              onSelectBook={(b) => setSelectedBookId(b.id)}
+              onAddBook={() => {
+                if (!ensureShelfForBookFlow('save')) return;
+                setEditingBook(null);
+                setBookFormOpen(true);
+              }}
+              onBack={() => setShelfViewMode('mine')}
+              onCreateShelf={() => {
+                setEditingBook(null);
+                setBookFormOpen(true);
+              }}
+            />
+            {false && (
               <BookshelfMapView
             shelves={visibleShelves}
             books={visibleBooks}
