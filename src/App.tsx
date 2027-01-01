@@ -1826,7 +1826,7 @@ const buildLoanWhatsAppUrl = ({
               shelfOwners={mergedShelfOwners}
               onSelectBook={(b) => setSelectedBookId(b.id)}
               onAddBook={(shelfId) => { if (!ensureShelfForBookFlow('save')) return; setPreferredShelfId(shelfId); setEditingBook(null); setBookFormOpen(true); }}
-              onBack={() => setShelfViewMode('mine')}
+              onBack={() => { setShelfViewMode('mine'); setActiveTab('catalogo'); }}
               onCreateShelf={() => {
                 if (!ensureOnline('cadastrar estante')) return;
                 if (!canCreateShelf(currentUser)) {

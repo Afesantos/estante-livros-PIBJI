@@ -167,15 +167,28 @@ export const MyShelvesShelfView: React.FC<MyShelvesShelfViewProps> = ({
         <p className="mt-1 text-sm text-[#6B6257]">
           {mode === 'shared' ? 'Quando houver estantes compartilhadas com você, elas aparecerão aqui.' : 'Cadastre sua primeira estante para visualizar e organizar seus livros aqui.'}
         </p>
-        {(onCreateShelf || onBack) && (
-          <button
-            type="button"
-            onClick={onCreateShelf ?? onBack}
-            className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#24473A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1C382E]"
-          >
-            <Plus className="h-4 w-4" />
-            Cadastrar Estante
-          </button>
+        {mode === 'shared' ? (
+          onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#24473A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1C382E] cursor-pointer"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Voltar
+            </button>
+          )
+        ) : (
+          (onCreateShelf || onBack) && (
+            <button
+              type="button"
+              onClick={onCreateShelf ?? onBack}
+              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#24473A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1C382E] cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              Cadastrar Estante
+            </button>
+          )
         )}
       </div>
     );
