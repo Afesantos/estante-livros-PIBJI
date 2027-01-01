@@ -140,6 +140,7 @@ export function App() {
     if (stored.isAnonymous) return null;
     return stored;
   });
+  const explicitLogoutRef = useRef<boolean>(false);
   const WELCOME_DISMISS_KEY = 'ex-libris:welcome-dismissed:v1';
   const [showWelcomeOnStart, setShowWelcomeOnStart] = useState<boolean>(() => {
     try {
@@ -202,6 +203,7 @@ export function App() {
     const unsubscribe = subscribeFirebaseAuthState((fbUser) => {
       if (!active) return;
       if (!fbUser || (!fbUser.uid && !fbUser.email)) return;
+      explicitLogoutRef.current = false;
 
       const registered = registerGoogleUser(fbUser);
       const isAdminEmail =
@@ -481,6 +483,7 @@ const buildLoanWhatsAppUrl = ({
     } catch {
       // Ignora falha de storage
     }
+    explicitLogoutRef.current = true;
     setCurrentUser(null);
     setAuthSessionKey((k) => k + 1);
     setAuthModalOpen(true);
@@ -509,7 +512,16 @@ const buildLoanWhatsAppUrl = ({
 
   useEffect(() => {
     if (!currentUser) {
-      setAuthModalOpen(true);
+      const stored = loadStoredUser();
+      if (stored && !stored.isAnonymous && !explicitLogoutRef.current) {
+        setCurrentUser(stored);
+        return;
+      }
+      if (explicitLogoutRef.current) {
+        setAuthModalOpen(true);
+      }
+    } else {
+      explicitLogoutRef.current = false;
     }
   }, [currentUser]);
 
