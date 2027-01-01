@@ -741,6 +741,38 @@ const buildLoanWhatsAppUrl = ({
     return true;
   };
 
+  const REQUIRE_SHELF_MESSAGE =
+    'É necessário incluir pelo menos uma estante para o registro do livro.';
+
+  const redirectToShelfRegistration = (message: string = REQUIRE_SHELF_MESSAGE) => {
+    setBookFormOpen(false);
+    setScannerOpen(false);
+    setActiveTab('estantes');
+    showToast(message, 'err');
+  };
+
+  const ensureShelfForBookFlow = (
+    flow: 'save' | 'scan' | 'isbn' = 'save'
+  ): boolean => {
+    const hasShelf = visibleShelves.length > 0 || data.shelves.length > 0;
+    if (hasShelf) return true;
+
+    if (flow === 'save') {
+      redirectToShelfRegistration(
+        'Você ainda não possui estante cadastrada. Cadastre uma estante para salvar o livro.'
+      );
+    } else if (flow === 'scan') {
+      redirectToShelfRegistration(
+        'Para escanear código ou capa, é necessário incluir pelo menos uma estante para o registro do livro.'
+      );
+    } else {
+      redirectToShelfRegistration(
+        'Para buscar ou informar ISBN, é necessário incluir pelo menos uma estante para o registro do livro.'
+      );
+    }
+    return false;
+  };
+
   // Book CRUD
   const handleSaveBook = (
     bookData: Omit<Book, 'id' | 'createdAt'>,
@@ -748,6 +780,10 @@ const buildLoanWhatsAppUrl = ({
     quantity: number = 1
   ) => {
     if (!ensureOnline(existingId ? 'editar este livro' : 'salvar este livro')) return;
+    if (!existingId && !ensureShelfForBookFlow('save')) {
+      return;
+    }
+
     const completenessError = validateBookCompleteness(bookData);
     if (completenessError) {
       showToast(completenessError, 'err');
@@ -1360,7 +1396,10 @@ const buildLoanWhatsAppUrl = ({
             {!isReadOnly && (
               <button
                 type="button"
-                onClick={() => setScannerOpen(true)}
+                onClick={() => {
+                    if (!ensureShelfForBookFlow('scan')) return;
+                    setScannerOpen(true);
+                  }}
               className="inline-flex items-center justify-center gap-1.5 px-4 py-2 sm:px-2.5 lg:px-3 sm:py-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] text-[#1D221F] text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer"
               title="Escanear código de barras / ISBN"
               aria-label="Escanear código de barras / ISBN"
@@ -1600,7 +1639,10 @@ const buildLoanWhatsAppUrl = ({
               setLendModalOpen(true);
             }}
             onReturnLoan={handleReturnLoan}
-            onOpenScanner={() => setScannerOpen(true)}
+            onOpenScanner={() => {
+                  if (!ensureShelfForBookFlow('scan')) return;
+                  setScannerOpen(true);
+                }}
             onOpenAddBook={() => {
               setEditingBook(null);
               setPrefillLookup(null);
@@ -1724,7 +1766,10 @@ const buildLoanWhatsAppUrl = ({
         isCopyMode={isCopyPrefill}
         shelves={data.shelves}
         existingBooks={data.books}
-        onOpenScanner={() => setScannerOpen(true)}
+        onOpenScanner={() => {
+                  if (!ensureShelfForBookFlow('scan')) return;
+                  setScannerOpen(true);
+                }}
         onCreateShelf={handleQuickCreateShelf}
       />
 
@@ -1791,7 +1836,10 @@ const buildLoanWhatsAppUrl = ({
         onClose={() => setHelpOpen(false)}
         adminEmail={getAdminEmail()}
         onNavigateTab={(tab) => setActiveTab(tab)}
-        onOpenScanner={() => setScannerOpen(true)}
+        onOpenScanner={() => {
+                  if (!ensureShelfForBookFlow('scan')) return;
+                  setScannerOpen(true);
+                }}
         onOpenSettings={() => setSettingsOpen(true)}
       />
 

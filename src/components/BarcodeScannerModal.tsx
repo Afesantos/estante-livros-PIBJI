@@ -368,9 +368,13 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
 
   const handleSaveCatalog = async () => {
     if (!detected) return;
+    if (shelves.length === 0) {
+      onToast?.('É necessário incluir pelo menos uma estante para o registro do livro.', 'err');
+      return;
+    }
     const validShelfId = selectedShelfId || shelves[0]?.id || '';
     if (!validShelfId || !shelves.some((s) => s.id === validShelfId)) {
-      onToast?.('Crie ou selecione uma estante válida antes de salvar o livro.', 'err');
+      onToast?.('É necessário incluir pelo menos uma estante para o registro do livro.', 'err');
       return;
     }
     const cleanTitle = editTitle.trim();
