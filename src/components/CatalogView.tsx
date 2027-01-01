@@ -16,6 +16,7 @@ import {
   Layers,
   HandHeart,
   RotateCcw,
+  User,
 } from 'lucide-react';
 import {
   Book,
@@ -40,6 +41,9 @@ interface CatalogViewProps {
   books: Book[];
   shelves: Bookshelf[];
   loans: LoanRecord[];
+  currentUserId?: string;
+  currentUserName?: string;
+  shelfOwners?: Record<string, string>;
   onSelectBook: (book: Book) => void;
   onLocateBook: (book: Book) => void;
   onChangeReadStatus: (bookId: string, status: ReadStatus) => void;
@@ -55,6 +59,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   books,
   shelves,
   loans,
+  currentUserId,
+  currentUserName,
+  shelfOwners,
   onSelectBook,
   onLocateBook,
   onChangeReadStatus,
@@ -70,6 +77,20 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
   const [sortBy, setSortBy] = useState<SortOption>('titulo_asc');
   const [groupBy, setGroupBy] = useState<GroupOption>('nenhum');
   const [layout, setLayout] = useState<CatalogLayout>('grid');
+
+  const getBookOwnerLabel = (book: Book): string => {
+    const shelf = shelves.find((s) => s.id === book.shelfId);
+    const ownerId =
+      (book as Book & { ownerId?: string }).ownerId ||
+      (shelf as (Bookshelf & { ownerId?: string }) | undefined)?.ownerId ||
+      shelfOwners?.[book.shelfId];
+
+    if (!ownerId) return currentUserName || 'Meu acervo';
+    if (currentUserId && ownerId === currentUserId) {
+      return currentUserName || 'Você';
+    }
+    return ownerId;
+  };
 
   const genres = useMemo(() => {
     const set = new Set<string>();
@@ -127,6 +148,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
           loc,
           shelf?.name,
           shelf?.room,
+          getBookOwnerLabel(b),
           loan?.borrowerName,
         ]
           .filter(Boolean)
@@ -265,6 +287,10 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                 {book.title}
               </h3>
               <p className="text-xs text-[#767E78] truncate mt-0.5">{book.author}</p>
+              <p className="inline-flex items-center gap-1 text-[10px] text-[#5B635E] truncate mt-1" title={`Proprietário: ${getBookOwnerLabel(book)}`}>
+                <User className="w-3 h-3 shrink-0 text-[#8B7D6B]" />
+                <span className="truncate">{getBookOwnerLabel(book)}</span>
+              </p>
 
               <div className="mt-auto pt-2 flex items-center justify-between gap-2">
                 <span
@@ -325,7 +351,11 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               </div>
               <p className="text-xs sm:text-sm text-[#4B534E] truncate">{book.author}</p>
               <div className="flex flex-wrap items-center gap-x-2 sm:gap-x-3 gap-y-0.5 mt-1 text-[11px] text-[#767E78]">
-                <span>{book.genre}</span>
+                <span className="inline-flex items-center gap-1 font-medium text-[#4B534E]">
+                  <User className="w-3 h-3 text-[#8B7D6B] shrink-0" />
+                  {getBookOwnerLabel(book)}
+                </span>
+                <span>• {book.genre}</span>
                 {book.year && <span>• {book.year}</span>}
                 {book.pages && <span>• {book.pages} págs.</span>}
                 <span className="font-mono break-all">• {book.isbn}</span>
@@ -424,6 +454,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
             <tr className="bg-[#FBF7F0] border-b border-[#E2D9C9] text-[10px] uppercase tracking-wider text-[#767E78]">
               <th className="py-2.5 px-3 font-semibold">Título</th>
               <th className="py-2.5 px-3 font-semibold">Autor</th>
+              <th className="py-2.5 px-3 font-semibold">Proprietário</th>
               <th className="py-2.5 px-3 font-semibold">Local</th>
               <th className="py-2.5 px-3 font-semibold">Leitura</th>
               <th className="py-2.5 px-3 font-semibold">Situação</th>
@@ -454,6 +485,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
                   </td>
                   <td className="py-2.5 px-3 text-[#4B534E] truncate max-w-[140px] lg:max-w-[170px]">
                     {book.author}
+                  </td>
+                  <td className="py-2.5 px-3 text-[#4B534E] truncate max-w-[140px]" title={getBookOwnerLabel(book)}>
+                    {getBookOwnerLabel(book)}
                   </td>
                   <td className="py-2.5 px-3 whitespace-nowrap">
                     <button

@@ -1772,6 +1772,9 @@ const buildLoanWhatsAppUrl = ({
             books={visibleBooks}
             shelves={visibleShelves}
             loans={visibleLoans}
+            currentUserId={currentUser?.uid}
+            currentUserName={currentUser?.displayName || currentUser?.name || currentUser?.email || undefined}
+            shelfOwners={mergedShelfOwners}
             onSelectBook={(b) => setSelectedBookId(b.id)}
             onLocateBook={handleLocateBook}
             onChangeReadStatus={handleChangeReadStatus}
