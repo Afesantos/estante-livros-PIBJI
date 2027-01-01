@@ -510,7 +510,11 @@ const buildLoanWhatsAppUrl = ({
 
   useEffect(() => {
     if (!sqliteReady) return;
-    saveLibraryData(data);
+    try {
+      saveLibraryData(data);
+    } catch (err) {
+      console.error('Falha ao salvar dados da biblioteca:', err);
+    }
   }, [data, sqliteReady]);
 
   useEffect(() => {
@@ -853,23 +857,31 @@ const buildLoanWhatsAppUrl = ({
     }
     if (existingId) {
       const ownerInfo = buildOwnerFromUser(currentUser);
-      setData((prev) => ({
-        ...prev,
-        books: prev.books.map((b) => {
-          if (b.id !== existingId) return b;
-          const preservedOwner =
-            (b as Book & { ownerId?: string; ownerName?: string; ownerEmail?: string }).ownerId
-              ? {}
-              : ownerInfo
-                ? {
-                    ownerId: ownerInfo.ownerId,
-                    ownerName: ownerInfo.ownerName,
-                    ownerEmail: ownerInfo.ownerEmail,
-                  }
-                : {};
-          return { ...b, ...normalizedBookData, ...preservedOwner };
-        }),
-      }));
+      setData((prev) => {
+        const next: LibraryData = {
+          ...prev,
+          books: prev.books.map((b) => {
+            if (b.id !== existingId) return b;
+            const preservedOwner =
+              (b as Book & { ownerId?: string; ownerName?: string; ownerEmail?: string }).ownerId
+                ? {}
+                : ownerInfo
+                  ? {
+                      ownerId: ownerInfo.ownerId,
+                      ownerName: ownerInfo.ownerName,
+                      ownerEmail: ownerInfo.ownerEmail,
+                    }
+                  : {};
+            return { ...b, ...normalizedBookData, ...preservedOwner };
+          }),
+        };
+        try {
+          saveLibraryData(next);
+        } catch (err) {
+          console.error('Falha ao persistir edição do livro:', err);
+        }
+        return next;
+      });
       if (ownerInfo) {
         saveBookOwnerInfo(existingId, ownerInfo);
       }
@@ -901,10 +913,18 @@ const buildLoanWhatsAppUrl = ({
         newBooks.push(bookWithOwner);
       }
 
-      setData((prev) => ({
-        ...prev,
-        books: [...newBooks, ...prev.books],
-      }));
+      setData((prev) => {
+        const next: LibraryData = {
+          ...prev,
+          books: [...newBooks, ...prev.books],
+        };
+        try {
+          saveLibraryData(next);
+        } catch (err) {
+          console.error('Falha ao persistir novo livro:', err);
+        }
+        return next;
+      });
       // Volta para a tela principal (Catálogo) após salvar o livro
       setHighlightedBookId(null);
       setActiveTab('catalogo');
