@@ -173,8 +173,8 @@ export function App() {
         setCurrentUser(normalizedUser);
         setAuthModalOpen(false);
         showToast(
-          isEffectiveAdmin(normalizedUser)
-            ? `Bem-vindo, ${normalizedUser.name} (Administrador).`
+          isAdminUser(normalizedUser)
+            ? `Bem-vindo, ${normalizedUser.name} (Usuário Administrador).`
             : `Bem-vindo, ${normalizedUser.name}!`
         );
       })
@@ -214,8 +214,8 @@ export function App() {
           return prev;
         }
         saveStoredUser(normalizedUser);
-        if (isEffectiveAdmin(normalizedUser) && (!prev || !isEffectiveAdmin(prev))) {
-          showToast(`Sessão iniciada como Administrador (${normalizedUser.name || normalizedUser.email}).`);
+        if (isAdminUser(normalizedUser) && (!prev || !isAdminUser(prev))) {
+          showToast(`Sessão iniciada como Usuário Administrador (${normalizedUser.name || normalizedUser.email}).`);
         }
         return normalizedUser;
       });
@@ -1238,15 +1238,9 @@ const buildLoanWhatsAppUrl = ({
     showToast('Acervo de exemplo restaurado.');
   };
 
-  const isEffectiveAdmin = (user: UserProfile | null | undefined): boolean => {
-    if (!user) return false;
-    const email = (user.email || '').trim().toLowerCase();
-    return isAdminUser(user) || user.role === 'admin' || email === 'afesantos@hotmail.com';
-  };
-
   const handleClearAllData = async () => {
     if (!ensureOnline('limpar todos os dados')) return;
-    if (!isEffectiveAdmin(currentUser)) {
+    if (!isAdminUser(currentUser)) {
       showToast('Somente o Administrador pode limpar todos os dados.', 'err');
       return;
     }
@@ -1690,6 +1684,10 @@ const buildLoanWhatsAppUrl = ({
                   setBookFormOpen(true);
                 }}
                 onBack={() => setShowMyShelvesView(false)}
+                onCreateShelf={() => {
+                  setShowMyShelvesView(false);
+                  setActiveTab('estantes');
+                }}
               />
             ) : (
               <BookshelfMapView
@@ -1707,7 +1705,7 @@ const buildLoanWhatsAppUrl = ({
             canManageShelf={(shelfId: string) =>
               canManageShelf(currentUser, mergedShelfOwners[shelfId])
             }
-            isAdmin={isEffectiveAdmin(currentUser)}
+            isAdmin={isAdminUser(currentUser)}
             currentUserId={currentUser?.uid || ''}
             currentUserName={currentUser?.name || 'Usuário'}
             currentUserEmail={currentUser?.email || ''}
@@ -1859,7 +1857,7 @@ const buildLoanWhatsAppUrl = ({
         userName={currentUser?.isAnonymous ? 'Visitante Anônimo' : currentUser?.name}
         userEmail={currentUser?.email}
         isAnonymous={Boolean(currentUser?.isAnonymous)}
-        isAdmin={isEffectiveAdmin(currentUser)}
+        isAdmin={isAdminUser(currentUser)}
         sharedShelvesCount={sharedShelfIds.filter((id) => data.shelves.some((s) => s.id === id)).length}
         userShelves={userShelvesForSettings}
         onToggleShelfSharing={handleToggleShelfSharing}
@@ -1947,8 +1945,8 @@ const buildLoanWhatsAppUrl = ({
           showToast(
             normalizedUser.isAnonymous
               ? 'Modo anônimo ativado (somente estantes compartilhadas).'
-              : isEffectiveAdmin(normalizedUser)
-                ? `Bem-vindo, ${normalizedUser.name || normalizedUser.email} (Administrador).`
+              : isAdminUser(normalizedUser)
+                ? `Bem-vindo, ${normalizedUser.name || normalizedUser.email} (Usuário Administrador).`
                 : `Bem-vindo, ${normalizedUser.name || normalizedUser.email}!`
           );
         }}

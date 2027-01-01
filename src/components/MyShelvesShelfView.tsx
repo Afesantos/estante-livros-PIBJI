@@ -22,6 +22,7 @@ interface MyShelvesShelfViewProps {
   onSelectBook: (book: Book) => void;
   onAddBook: (shelfId?: string) => void;
   onBack?: () => void;
+  onCreateShelf?: () => void;
 }
 
 type StatusFilter = 'todos' | 'nao_lidos' | 'lendo' | 'favoritos';
@@ -36,6 +37,7 @@ export const MyShelvesShelfView: React.FC<MyShelvesShelfViewProps> = ({
   onSelectBook,
   onAddBook,
   onBack,
+  onCreateShelf,
 }) => {
   const myShelves = useMemo(() => {
     if (!currentUserId) return shelves;
@@ -130,16 +132,16 @@ export const MyShelvesShelfView: React.FC<MyShelvesShelfViewProps> = ({
           Você ainda não possui estantes cadastradas
         </h3>
         <p className="mt-1 text-sm text-[#6B6257]">
-          Volte para Estantes e cadastre sua primeira estante para visualizar seus livros aqui.
+          Cadastre sua primeira estante para visualizar e organizar seus livros aqui.
         </p>
-        {onBack && (
+        {(onCreateShelf || onBack) && (
           <button
             type="button"
-            onClick={onBack}
+            onClick={onCreateShelf ?? onBack}
             className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#24473A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1C382E]"
           >
-            <ArrowLeft className="h-4 w-4" />
-            Voltar para Estantes
+            <Plus className="h-4 w-4" />
+            Cadastrar Estante
           </button>
         )}
       </div>
