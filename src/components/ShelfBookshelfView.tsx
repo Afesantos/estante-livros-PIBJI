@@ -203,7 +203,7 @@ export const ShelfBookshelfView: React.FC<ShelfBookshelfViewProps> = ({
   return (
     <div className="relative mx-auto w-full max-w-2xl rounded-3xl bg-[#FBF8F3] px-4 pb-24 pt-3 text-[#1D221F] shadow-xs border border-[#EAE1D3]">
       {/* Cabeçalho */}
-      <header className="flex items-center justify-between gap-2 pb-3">
+      <header className="flex flex-wrap items-center justify-between gap-2 min-w-0 gap-2 pb-3">
         <div className="flex items-center gap-2.5 min-w-0">
           {onBack && (
             <button

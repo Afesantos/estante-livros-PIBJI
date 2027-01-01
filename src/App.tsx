@@ -373,11 +373,7 @@ const buildLoanWhatsAppUrl = ({
     const shelf = data.shelves.find((s) => s.id === shelfId) as
       | (Bookshelf & { ownerId?: string })
       | undefined;
-    if (shelf?.ownerId) return shelf.ownerId;
-    if (currentUser && !currentUser.isAnonymous && currentUser.uid) {
-      return currentUser.uid;
-    }
-    return undefined;
+    return shelf?.ownerId;
   };
 
   const removeShelfOwner = (shelfId: string) => {
@@ -643,20 +639,12 @@ const buildLoanWhatsAppUrl = ({
 
   const mergedShelfOwners = useMemo<Record<string, string>>(() => {
     const merged: Record<string, string> = { ...shelfOwners };
-    const fallbackUid =
-      currentUser && !currentUser.isAnonymous && currentUser.uid
-        ? currentUser.uid
-        : undefined;
     for (const s of data.shelves) {
       const sOwner = (s as Bookshelf & { ownerId?: string }).ownerId;
-      if (sOwner && !merged[s.id]) {
-        merged[s.id] = sOwner;
-      } else if (!merged[s.id] && fallbackUid && s.id !== DEMO_SHELF_ID) {
-        merged[s.id] = fallbackUid;
-      }
+      if (sOwner && !merged[s.id]) merged[s.id] = sOwner;
     }
     return merged;
-  }, [shelfOwners, data.shelves, currentUser]);
+  }, [shelfOwners, data.shelves]);
 
   const availableOwners = useMemo<ShelfOwnerMeta[]>(() => {
     const adminEmail = getAdminEmail();
@@ -1067,29 +1055,13 @@ const buildLoanWhatsAppUrl = ({
       setAuthModalOpen(true);
       throw new Error('Usuário anônimo não pode criar estantes.');
     }
-    const ownerMeta: ShelfOwnerMeta | null =
-      currentUser && !currentUser.isAnonymous && currentUser.uid
-        ? {
-            uid: currentUser.uid,
-            name: currentUser.name,
-            email: currentUser.email || undefined,
-          }
-        : null;
     const newShelf: Bookshelf = {
       ...shelfData,
-      ...(ownerMeta
-        ? {
-            ownerId: ownerMeta.uid,
-            ownerName: ownerMeta.name,
-            ownerEmail: ownerMeta.email,
-          }
-        : {}),
       levels: normalizeShelfLevels(shelfData.levels),
       id: createId('shelf'),
     };
-    if (ownerMeta) {
-      saveShelfOwner(newShelf.id, ownerMeta.uid);
-      saveOwnerProfile(ownerMeta);
+    if (currentUser?.uid) {
+      saveShelfOwner(newShelf.id, currentUser.uid);
     }
     setData((prev) => ({
       ...prev,
@@ -1684,7 +1656,7 @@ const buildLoanWhatsAppUrl = ({
 
         {activeTab === 'estantes' && (
           <div className="space-y-4">
-            <div className="flex items-center justify-end">
+            <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
               <button
                 type="button"
                 onClick={() => setShowMyShelvesView((v) => !v)}
@@ -1727,14 +1699,7 @@ const buildLoanWhatsAppUrl = ({
             onPrintShelfLabels={handlePrintShelfLabels}
             canCreateShelf={canCreateShelf(currentUser)}
             canManageShelf={(shelfId: string) =>
-              Boolean(
-                currentUser &&
-                  !currentUser.isAnonymous &&
-                  (isAdminUser(currentUser) ||
-                    !mergedShelfOwners[shelfId] ||
-                    mergedShelfOwners[shelfId] === currentUser.uid ||
-                    canManageShelf(currentUser, getEffectiveShelfOwner(shelfId)))
-              )
+              canManageShelf(currentUser, mergedShelfOwners[shelfId])
             }
             isAdmin={isAdminUser(currentUser)}
             currentUserId={currentUser?.uid || ''}

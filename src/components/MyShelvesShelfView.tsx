@@ -147,7 +147,7 @@ export const MyShelvesShelfView: React.FC<MyShelvesShelfViewProps> = ({
   }
 
   return (
-    <div className="relative mx-auto max-w-2xl rounded-3xl border border-[#E8DFD1] bg-[#FCF8F2] p-4 pb-24 shadow-sm sm:p-5">
+    <div className="relative mx-auto w-full max-w-2xl overflow-x-clip rounded-3xl border border-[#E8DFD1] bg-[#FCF8F2] p-3.5 pb-28 shadow-sm sm:p-5 sm:pb-24">
       {/* Cabeçalho */}
       <div className="mb-4 flex items-center justify-between gap-2">
         <div className="flex items-center gap-3 min-w-0">
@@ -185,7 +185,7 @@ export const MyShelvesShelfView: React.FC<MyShelvesShelfViewProps> = ({
 
       {/* Seletor entre Minhas Estantes */}
       {myShelves.length > 1 && (
-        <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
+        <div className="mb-4 flex flex-wrap gap-2 pb-1">
           {myShelves.map((shelf) => {
             const active = activeShelf?.id === shelf.id;
             return (
@@ -265,7 +265,7 @@ export const MyShelvesShelfView: React.FC<MyShelvesShelfViewProps> = ({
       </div>
 
       {/* Filtros de status */}
-      <div className="mb-3 flex gap-2 overflow-x-auto pb-1">
+      <div className="mb-3 flex flex-wrap gap-2 pb-1">
         {[
           { id: 'todos' as StatusFilter, label: `Todos (${stats.total})` },
           { id: 'nao_lidos' as StatusFilter, label: `Não Lidos (${stats.naoLidos})` },
@@ -489,7 +489,7 @@ export const MyShelvesShelfView: React.FC<MyShelvesShelfViewProps> = ({
       <button
         type="button"
         onClick={() => onAddBook(activeShelf?.id)}
-        className="fixed bottom-20 right-5 z-20 inline-flex items-center gap-2 rounded-2xl bg-[#C05A2C] px-4 py-3 text-sm font-semibold text-white shadow-lg transition-transform hover:bg-[#A64B22] active:scale-95 sm:absolute sm:bottom-5 sm:right-5"
+        className="fixed bottom-20 right-3 z-20 inline-flex max-w-[calc(100%-1.5rem)] items-center gap-2 rounded-2xl bg-[#C05A2C] px-4 py-3 text-sm font-semibold text-white shadow-lg transition-transform hover:bg-[#A64B22] active:scale-95 sm:bottom-6 sm:right-5"
       >
         <Plus className="h-4 w-4" />
         <span>Adicionar Livro</span>

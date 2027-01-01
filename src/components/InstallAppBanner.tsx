@@ -112,7 +112,7 @@ export const InstallAppBanner: React.FC<InstallAppBannerProps> = ({
 
   return (
     <div
-      className="fixed bottom-4 left-4 right-4 z-[90] mx-auto max-w-md rounded-2xl border border-[#D8CEBC] bg-[#FAF6F1] p-4 text-[#1D221F] shadow-xl no-print"
+      className="fixed max-w-[calc(100vw-1.5rem)] overflow-x-clip bottom-4 left-4 right-4 z-[90] mx-auto max-w-md rounded-2xl border border-[#D8CEBC] bg-[#FAF6F1] p-4 text-[#1D221F] shadow-xl no-print"
       role="dialog"
       aria-modal="false"
       aria-labelledby="install-banner-title"
@@ -146,7 +146,7 @@ export const InstallAppBanner: React.FC<InstallAppBannerProps> = ({
           type="button"
           disabled={installing}
           onClick={() => void handleInstallClick()}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#24473A] px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-[#1B352B] disabled:opacity-60 cursor-pointer"
+          className="inline-flex flex-wrap items-center gap-2 min-w-0 rounded-xl bg-[#24473A] px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-[#1B352B] disabled:opacity-60 cursor-pointer"
         >
           {ios ? <Share className="h-4 w-4" /> : <Download className="h-4 w-4" />}
           {ios ? 'Como instalar no iPhone' : installing ? 'Instalando...' : 'Instalar'}
