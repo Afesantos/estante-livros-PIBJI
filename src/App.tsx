@@ -729,12 +729,21 @@ const buildLoanWhatsAppUrl = ({
     return null;
   };
 
+  const ensureOnline = (actionLabel: string): boolean => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      showToast(`Sem conexão com a internet para ${actionLabel}. Conecte-se para continuar.`, 'err');
+      return false;
+    }
+    return true;
+  };
+
   // Book CRUD
   const handleSaveBook = (
     bookData: Omit<Book, 'id' | 'createdAt'>,
     existingId?: string,
     quantity: number = 1
   ) => {
+    if (!ensureOnline(existingId ? 'editar este livro' : 'salvar este livro')) return;
     const completenessError = validateBookCompleteness(bookData);
     if (completenessError) {
       showToast(completenessError, 'err');
@@ -862,6 +871,7 @@ const buildLoanWhatsAppUrl = ({
   };
 
   const handleDeleteBook = (book: Book) => {
+    if (!ensureOnline('excluir este livro')) return;
     if (!assertCanManageShelf(book.shelfId, 'excluir este livro')) return;
     removeBookOwnerInfo(book.id);
     setData((prev) => ({
@@ -902,6 +912,7 @@ const buildLoanWhatsAppUrl = ({
     existingId?: string,
     ownerOverride?: ShelfOwnerMeta
   ) => {
+    if (!ensureOnline(existingId ? 'atualizar esta estante' : 'criar esta estante')) return;
     if (!canCreateShelf(currentUser)) {
       showToast('Usuário anônimo não pode criar ou editar estantes.', 'err');
       setAuthModalOpen(true);
@@ -1024,6 +1035,7 @@ const buildLoanWhatsAppUrl = ({
   };
 
   const handleDeleteShelf = (shelfId: string) => {
+    if (!ensureOnline('excluir esta estante')) return;
     if (!canCreateShelf(currentUser)) {
       showToast('Usuário anônimo não pode deletar estantes.', 'err');
       setAuthModalOpen(true);
@@ -1087,6 +1099,7 @@ const buildLoanWhatsAppUrl = ({
     dueDate: string;
     notes?: string;
   }) => {
+    if (!ensureOnline('registrar empréstimo')) return;
     const targetBook = data.books.find((b) => b.id === payload.bookId);
     if (!assertCanManageShelf(targetBook?.shelfId, 'emprestar livros desta estante')) return;
     const alreadyLoaned = data.loans.some((l) => l.bookId === payload.bookId && !l.returnedAt);
@@ -1107,6 +1120,7 @@ const buildLoanWhatsAppUrl = ({
   };
 
   const handleReturnLoan = (loanId: string) => {
+    if (!ensureOnline('registrar devolução')) return;
     const loan = loansById.get(loanId);
     const targetBook = loan ? booksById.get(loan.bookId) : undefined;
     if (!assertCanManageShelf(targetBook?.shelfId, 'registrar devolução nesta estante')) return;
@@ -1183,6 +1197,7 @@ const buildLoanWhatsAppUrl = ({
   };
 
   const handleClearAllData = async () => {
+    if (!ensureOnline('limpar todos os dados')) return;
     if (!isAdminUser(currentUser)) {
       showToast('Somente o Administrador pode limpar todos os dados.', 'err');
       return;

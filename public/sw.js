@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ex-libris-pwa-v2';
+const CACHE_NAME = 'ex-libris-pwa-v3-online';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -6,9 +6,9 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    caches.keys()
+      .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
 });
 
@@ -27,17 +27,9 @@ self.addEventListener('fetch', (event) => {
   // Nunca interceptar HMR, módulos do Vite nem ambiente localhost
   if (isLocalDev) return;
 
+  // Modo 100% online: não usa fallback de cache local
   event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        if (!response || !response.ok) {
-          return caches.match(event.request).then((cached) => cached || response);
-        }
-        return response;
-      })
-      .catch(async () => {
-        const cached = await caches.match(event.request);
-        return cached || Response.error();
-      })
+    fetch(event.request, { cache: 'no-store' })
+      .catch(() => Response.error())
   );
 });

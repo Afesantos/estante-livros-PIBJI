@@ -17,7 +17,7 @@ export interface IsbnBookMetadata {
 export type IsbnLookupResult = IsbnBookMetadata;
 
 const CACHE_KEY = 'ex-libris:isbn-cache:v2';
-const NEGATIVE_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 horas
+const NEGATIVE_CACHE_TTL_MS = 0; // Modo 100% online: sem cache negativo
 const REQUEST_TIMEOUT_MS = 2500;
 const memoryCache = new Map<string, IsbnBookMetadata | null>();
 
@@ -209,22 +209,8 @@ export const lookupIsbnMetadata = async (isbn: string, options?: { bypassCache?:
   const normalized = normalizeIsbn(isbn);
   if (!normalized) return null;
 
-  if (!options?.bypassCache) {
-    if (memoryCache.has(normalized)) {
-      return memoryCache.get(normalized) ?? null;
-    }
-    const entry = readPersistentCache()[normalized];
-  if (entry) {
-    if (entry.data?.title) {
-      memoryCache.set(normalized, entry.data);
-      return entry.data;
-    }
-    if (entry.data === null && Date.now() - entry.ts < NEGATIVE_CACHE_TTL_MS) {
-      memoryCache.set(normalized, null);
-      return null;
-    }
-  }
-  }
+  // Modo 100% online: ignora cache em memória e localStorage para consultar sempre a internet
+  void options;
 
   const HARD_TIMEOUT_MS = 4500;
   let hardTimer: number | undefined;
@@ -239,17 +225,8 @@ export const lookupIsbnMetadata = async (isbn: string, options?: { bypassCache?:
         hardTimer = window.setTimeout(() => resolve(null), HARD_TIMEOUT_MS);
       }),
     ]);
-    if (result) {
-      memoryCache.set(normalized, result);
-      writePersistentCache(normalized, result);
-      return result;
-    }
-    memoryCache.set(normalized, null);
-    writePersistentCache(normalized, null);
-    return null;
+    return result || null;
   } catch {
-    memoryCache.set(normalized, null);
-    writePersistentCache(normalized, null);
     return null;
   } finally {
     if (hardTimer !== undefined) {
