@@ -1236,9 +1236,12 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
                   </div>
                 </div>
 
-                {/* Cover URL & Notes */}
+                {/* Cover & Notes */}
                 <div className="grid grid-cols-1 gap-4">
-                  <div className="flex items-start gap-4">
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-[#4B534E]">
+                      Capa do livro
+                    </label>
                     <button
                       type="button"
                       onClick={() => setCameraOpen(true)}
@@ -1271,14 +1274,6 @@ export const BookFormModal: React.FC<BookFormModalProps> = ({
                       onChange={handleCoverFileChange}
                       className="hidden"
                     />
-                    <div className="flex-1 min-w-0 space-y-1">
-                      <label className="block text-xs font-medium text-[#4B534E]">
-                        Capa do livro
-                      </label>
-                      <p className="text-[11px] text-[#767E78]">
-                        Com ajuste de corte após a foto.
-                      </p>
-                    </div>
                   </div>
 
                   <div>
