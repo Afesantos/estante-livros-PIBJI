@@ -99,6 +99,10 @@ export function App() {
   const [showMyShelvesView, setShowMyShelvesView] = useState(false);
   const [shelfViewMode, setShelfViewMode] = useState<'mine' | 'shared'>('mine');
   const [preferredShelfId, setPreferredShelfId] = useState<string | undefined>(undefined);
+  const [createShelfModalOpen, setCreateShelfModalOpen] = useState(false);
+  const [newShelfName, setNewShelfName] = useState('');
+  const [newShelfCode, setNewShelfCode] = useState('');
+  const [newShelfLevels, setNewShelfLevels] = useState(4);
 
   // Modals & Drawers
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -1749,8 +1753,16 @@ const buildLoanWhatsAppUrl = ({
               onAddBook={(shelfId) => { if (!ensureShelfForBookFlow('save')) return; setPreferredShelfId(shelfId); setEditingBook(null); setBookFormOpen(true); }}
               onBack={() => setShelfViewMode('mine')}
               onCreateShelf={() => {
-                setEditingBook(null);
-                setBookFormOpen(true);
+                if (!ensureOnline('cadastrar estante')) return;
+                if (!canCreateShelf(currentUser)) {
+                  showToast('Usuário anônimo não pode criar estantes. Faça login para cadastrar.', 'err');
+                  setAuthModalOpen(true);
+                  return;
+                }
+                setNewShelfName('');
+                setNewShelfCode('');
+                setNewShelfLevels(4);
+                setCreateShelfModalOpen(true);
               }}
             />
             {false && (
@@ -1852,6 +1864,102 @@ const buildLoanWhatsAppUrl = ({
         onCreateShelf={(name) => handleQuickCreateShelf(name)}
         onToast={(msg, kind) => showToast(msg, kind === 'err' ? 'err' : 'ok')}
       />
+
+            {createShelfModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Cadastrar Estante"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-[#E5DDD0] bg-[#FCF8F2] p-5 shadow-xl">
+            <h3 className="text-lg font-semibold text-[#1D221F]">Cadastrar Estante</h3>
+            <p className="mt-1 text-xs text-[#6B6257]">
+              Crie uma estante para organizar seus livros e liberar o cadastro por ISBN ou scanner.
+            </p>
+            <form
+              className="mt-4 space-y-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const trimmedName = newShelfName.trim();
+                if (!trimmedName) {
+                  showToast('Informe o nome da estante.', 'err');
+                  return;
+                }
+                try {
+                  const created = handleQuickCreateShelf({
+                    name: trimmedName,
+                    code: newShelfCode.trim() || undefined,
+                    levels: normalizeShelfLevels(newShelfLevels),
+                  } as Omit<Bookshelf, 'id'>);
+                  setCreateShelfModalOpen(false);
+                  setShelfViewMode('mine');
+                  setPreferredShelfId(created.id);
+                  showToast(`Estante “${created.name}” cadastrada!`);
+                } catch {
+                  // toast já exibido por handleQuickCreateShelf
+                }
+              }}
+            >
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#4A433B]">
+                  Nome da estante *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newShelfName}
+                  onChange={(e) => setNewShelfName(e.target.value)}
+                  placeholder="Ex.: Estante Principal"
+                  className="w-full rounded-xl border border-[#D8CEBC] bg-white px-3 py-2 text-sm text-[#1D221F] focus:border-[#24473A] focus:outline-none"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#4A433B]">
+                    Código (opcional)
+                  </label>
+                  <input
+                    type="text"
+                    value={newShelfCode}
+                    onChange={(e) => setNewShelfCode(e.target.value)}
+                    placeholder="Ex.: E1"
+                    className="w-full rounded-xl border border-[#D8CEBC] bg-white px-3 py-2 text-sm text-[#1D221F] focus:border-[#24473A] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#4A433B]">
+                    Prateleiras (1–20)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={newShelfLevels}
+                    onChange={(e) => setNewShelfLevels(Number(e.target.value))}
+                    className="w-full rounded-xl border border-[#D8CEBC] bg-white px-3 py-2 text-sm text-[#1D221F] focus:border-[#24473A] focus:outline-none"
+                  />
+                </div>
+              </div>
+              <div className="mt-5 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCreateShelfModalOpen(false)}
+                  className="rounded-xl border border-[#D8CEBC] bg-white px-4 py-2 text-xs font-semibold text-[#4A433B] hover:bg-[#F5EFE6]"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-[#24473A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1C382E]"
+                >
+                  Salvar Estante
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       <BookFormModal
         open={bookFormOpen}
