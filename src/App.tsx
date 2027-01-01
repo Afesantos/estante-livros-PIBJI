@@ -158,6 +158,7 @@ export function App() {
     }
   };
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
+  const [authSessionKey, setAuthSessionKey] = useState<number>(0);
   const isReadOnly = !canUserWrite(currentUser);
   useEffect(() => {
     let active = true;
@@ -469,7 +470,14 @@ const buildLoanWhatsAppUrl = ({
       // Ignora erro caso tenha sido login manual ou anônimo
     }
     signOutUser();
+    try {
+      window.localStorage.removeItem('ex-libris:auth-draft');
+      window.localStorage.removeItem('ex_libris_last_email');
+    } catch {
+      // Ignora falha de storage
+    }
     setCurrentUser(null);
+    setAuthSessionKey((k) => k + 1);
     setAuthModalOpen(true);
     setMenuOpen(false);
     showToast('Sessão encerrada com sucesso.');
@@ -2082,6 +2090,7 @@ const buildLoanWhatsAppUrl = ({
       />
 
       <AuthModal
+        key={`auth-${authSessionKey}`}
         open={!welcomeOpen && authModalOpen}
         allowClose={Boolean(currentUser)}
         onGoogleSignIn={signInWithGoogle}
