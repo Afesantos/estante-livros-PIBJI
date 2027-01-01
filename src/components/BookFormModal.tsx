@@ -57,6 +57,7 @@ interface BookFormModalProps {
   editingBook?: Book | null;
   prefillLookup?: IsbnLookupResult | null;
   prefillIsbn?: string;
+  isCopyMode?: boolean;
   shelves: Bookshelf[];
   existingBooks: Book[];
   onOpenScanner: () => void;

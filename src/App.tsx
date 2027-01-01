@@ -892,7 +892,21 @@ const buildLoanWhatsAppUrl = ({
       const newBooks: Book[] = [];
 
       const ownerInfo = buildOwnerFromUser(currentUser);
+      const occupiedPositions = new Set(
+        data.books
+          .filter(
+            (b) =>
+              b.shelfId === normalizedBookData.shelfId &&
+              b.shelfLevel === normalizedBookData.shelfLevel
+          )
+          .map((b) => b.position)
+      );
+      let nextPos = Math.max(1, normalizedBookData.position);
       for (let i = 0; i < count; i++) {
+        while (occupiedPositions.has(nextPos)) {
+          nextPos++;
+        }
+        occupiedPositions.add(nextPos);
         const newBookId = createId('bk');
         const bookWithOwner = {
           ...normalizedBookData,
@@ -903,10 +917,11 @@ const buildLoanWhatsAppUrl = ({
                 ownerEmail: ownerInfo.ownerEmail,
               }
             : {}),
-          position: normalizedBookData.position + i,
+          position: nextPos,
           id: newBookId,
           createdAt: now,
         } as Book;
+        nextPos++;
         if (ownerInfo) {
           saveBookOwnerInfo(newBookId, ownerInfo);
         }
@@ -982,11 +997,19 @@ const buildLoanWhatsAppUrl = ({
     if (!ensureOnline('excluir este livro')) return;
     if (!assertCanManageShelf(book.shelfId, 'excluir este livro')) return;
     removeBookOwnerInfo(book.id);
-    setData((prev) => ({
-      ...prev,
-      books: prev.books.filter((b) => b.id !== book.id),
-      loans: prev.loans.filter((l) => l.bookId !== book.id),
-    }));
+    setData((prev) => {
+      const next: LibraryData = {
+        ...prev,
+        books: prev.books.filter((b) => b.id !== book.id),
+        loans: prev.loans.filter((l) => l.bookId !== book.id),
+      };
+      try {
+        saveLibraryData(next);
+      } catch (err) {
+        console.error('Falha ao persistir exclusão do livro:', err);
+      }
+      return next;
+    });
     if (selectedBookId === book.id) setSelectedBookId(null);
     showToast(`“${book.title}” removido do acervo.`);
   };
