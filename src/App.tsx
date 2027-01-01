@@ -103,6 +103,11 @@ export function App() {
   const [newShelfName, setNewShelfName] = useState('');
   const [newShelfCode, setNewShelfCode] = useState('');
   const [newShelfLevels, setNewShelfLevels] = useState(4);
+  const [editingShelf, setEditingShelf] = useState<Bookshelf | null>(null);
+  const [editShelfName, setEditShelfName] = useState('');
+  const [editShelfCode, setEditShelfCode] = useState('');
+  const [editShelfRoom, setEditShelfRoom] = useState('');
+  const [editShelfLevels, setEditShelfLevels] = useState(4);
 
   // Modals & Drawers
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -1846,20 +1851,11 @@ const buildLoanWhatsAppUrl = ({
                   setAuthModalOpen(true);
                   return;
                 }
-                const nextName = window.prompt('Novo nome da estante:', shelf.name);
-                if (nextName === null) return;
-                const trimmed = nextName.trim();
-                if (!trimmed) {
-                  showToast('Informe um nome válido para a estante.', 'err');
-                  return;
-                }
-                setData((prev) => ({
-                  ...prev,
-                  shelves: prev.shelves.map((s) =>
-                    s.id === shelf.id ? { ...s, name: trimmed } : s
-                  ),
-                }));
-                showToast(`Estante renomeada para "${trimmed}".`, 'ok');
+                setEditingShelf(shelf);
+                setEditShelfName(shelf.name || '');
+                setEditShelfCode(shelf.code || '');
+                setEditShelfRoom(shelf.room || '');
+                setEditShelfLevels(normalizeShelfLevels(shelf.levels || 4));
               }}
               onDeleteShelf={(shelf) => {
                 const shelfBooksCount = data.books.filter((b) => b.shelfId === shelf.id).length;
@@ -2062,6 +2058,135 @@ const buildLoanWhatsAppUrl = ({
                   className="rounded-xl bg-[#24473A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1C382E]"
                 >
                   Salvar Estante
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {editingShelf && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Editar Estante"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-[#E5DDD0] bg-[#FCF8F2] p-5 shadow-xl">
+            <h3 className="text-lg font-semibold text-[#1D221F]">Editar Estante</h3>
+            <p className="mt-1 text-xs text-[#6B6257]">
+              Atualize o nome, código, cômodo e número de prateleiras da estante.
+            </p>
+            <form
+              className="mt-4 space-y-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const trimmedName = editShelfName.trim();
+                if (!trimmedName) {
+                  showToast('Informe o nome da estante.', 'err');
+                  return;
+                }
+                const nextCode = editShelfCode.trim();
+                const nextRoom = editShelfRoom.trim();
+                const nextLevels = normalizeShelfLevels(editShelfLevels);
+                const maxUsedLevel = data.books
+                  .filter((b) => b.shelfId === editingShelf.id)
+                  .reduce((max, b) => Math.max(max, b.shelfLevel || 1), 0);
+
+                if (nextLevels < maxUsedLevel) {
+                  showToast(
+                    `Não é possível reduzir para ${nextLevels} ${nextLevels === 1 ? 'prateleira' : 'prateleiras'}: há livros na prateleira ${maxUsedLevel}.`,
+                    'err'
+                  );
+                  return;
+                }
+
+                setData((prev) => ({
+                  ...prev,
+                  shelves: prev.shelves.map((s) =>
+                    s.id === editingShelf.id
+                      ? {
+                          ...s,
+                          name: trimmedName,
+                          code: nextCode || s.code,
+                          room: nextRoom || undefined,
+                          levels: nextLevels,
+                        }
+                      : s
+                  ),
+                }));
+                showToast(`Estante "${trimmedName}" atualizada!`, 'ok');
+                setEditingShelf(null);
+              }}
+            >
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#4A433B]">
+                  Nome da estante *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editShelfName}
+                  onChange={(e) => setEditShelfName(e.target.value)}
+                  placeholder="Ex.: Estante da Sala"
+                  className="w-full rounded-xl border border-[#D8CEBC] bg-white px-3 py-2 text-sm text-[#1D221F] focus:border-[#24473A] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#4A433B]">
+                  Cômodo / Local (opcional)
+                </label>
+                <input
+                  type="text"
+                  value={editShelfRoom}
+                  onChange={(e) => setEditShelfRoom(e.target.value)}
+                  placeholder="Ex.: Sala de Estar, Escritório, Quarto"
+                  className="w-full rounded-xl border border-[#D8CEBC] bg-white px-3 py-2 text-sm text-[#1D221F] focus:border-[#24473A] focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#4A433B]">
+                    Código
+                  </label>
+                  <input
+                    type="text"
+                    value={editShelfCode}
+                    onChange={(e) => setEditShelfCode(e.target.value)}
+                    placeholder="Ex.: E1"
+                    className="w-full rounded-xl border border-[#D8CEBC] bg-white px-3 py-2 text-sm text-[#1D221F] focus:border-[#24473A] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#4A433B]">
+                    Prateleiras (1–20)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={editShelfLevels}
+                    onChange={(e) => setEditShelfLevels(Number(e.target.value))}
+                    className="w-full rounded-xl border border-[#D8CEBC] bg-white px-3 py-2 text-sm text-[#1D221F] focus:border-[#24473A] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="mt-5 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingShelf(null)}
+                  className="rounded-xl border border-[#D8CEBC] bg-white px-4 py-2 text-xs font-semibold text-[#4A433B] hover:bg-[#FAF6F0] cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-[#24473A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1C382E] cursor-pointer"
+                >
+                  Salvar alterações
                 </button>
               </div>
             </form>
