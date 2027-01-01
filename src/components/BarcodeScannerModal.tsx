@@ -369,8 +369,23 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   const handleSaveCatalog = async () => {
     if (!detected) return;
     const validShelfId = selectedShelfId || shelves[0]?.id || '';
-    if (!validShelfId) {
-      onToast?.('Crie ou selecione uma estante antes de salvar o livro.', 'err');
+    if (!validShelfId || !shelves.some((s) => s.id === validShelfId)) {
+      onToast?.('Crie ou selecione uma estante válida antes de salvar o livro.', 'err');
+      return;
+    }
+    const cleanTitle = editTitle.trim();
+    const cleanAuthor = editAuthor.trim();
+    if (!cleanTitle || /^livro\s+isbn\s+/i.test(cleanTitle)) {
+      onToast?.('Informe o título real do livro antes de salvar.', 'err');
+      return;
+    }
+    if (!cleanAuthor || /^autor\s+n[aã]o\s+informado$/i.test(cleanAuthor)) {
+      onToast?.('Informe o autor do livro antes de salvar.', 'err');
+      return;
+    }
+    const cleanIsbn = (detected.isbn || '').replace(/[^0-9Xx]/g, '');
+    if (cleanIsbn.length !== 10 && cleanIsbn.length !== 13) {
+      onToast?.('ISBN incompleto ou inválido (exija 10 ou 13 dígitos).', 'err');
       return;
     }
     setSaving(true);
@@ -378,8 +393,8 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       const parsedYear = editYear.trim() ? Number(editYear.trim()) : undefined;
       const parsedPages = editPages.trim() ? Number(editPages.trim()) : undefined;
       const payload: ScannerPayload = {
-        title: editTitle.trim() || detected.title,
-        author: editAuthor.trim() || detected.author,
+        title: cleanTitle,
+        author: cleanAuthor,
         isbn: detected.isbn,
         publisher: editPublisher.trim() || undefined,
         year: parsedYear && Number.isFinite(parsedYear) ? parsedYear : undefined,

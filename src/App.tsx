@@ -702,12 +702,45 @@ const buildLoanWhatsAppUrl = ({
     [data.books, data.loans]
   );
 
+  const validateBookCompleteness = (
+    bookData: Omit<Book, 'id' | 'createdAt'>
+  ): string | null => {
+    const title = (bookData.title || '').trim();
+    const author = (bookData.author || '').trim();
+    const shelfId = (bookData.shelfId || '').trim();
+
+    if (!title || /^livro\s+isbn\s+/i.test(title)) {
+      return 'Informe o título real do livro antes de salvar.';
+    }
+    if (!author || /^autor\s+n[aã]o\s+informado$/i.test(author)) {
+      return 'Informe o autor do livro antes de salvar.';
+    }
+    if (!shelfId) {
+      return 'Selecione ou crie uma estante antes de salvar o livro.';
+    }
+    const hasShelf = data.shelves.some((s) => s.id === shelfId);
+    if (!hasShelf) {
+      return 'A estante selecionada não existe mais. Escolha uma estante válida.';
+    }
+    const rawIsbn = (bookData.isbn || '').replace(/[^0-9Xx]/g, '');
+    if (rawIsbn && rawIsbn.length !== 10 && rawIsbn.length !== 13) {
+      return 'ISBN inválido: informe um código com 10 ou 13 dígitos.';
+    }
+    return null;
+  };
+
   // Book CRUD
   const handleSaveBook = (
     bookData: Omit<Book, 'id' | 'createdAt'>,
     existingId?: string,
     quantity: number = 1
   ) => {
+    const completenessError = validateBookCompleteness(bookData);
+    if (completenessError) {
+      showToast(completenessError, 'err');
+      return;
+    }
+
     if (existingId) {
       const currentBook = data.books.find((b) => b.id === existingId);
       if (currentBook && !assertCanManageShelf(currentBook.shelfId, 'editar este livro')) {
@@ -1154,25 +1187,70 @@ const buildLoanWhatsAppUrl = ({
       showToast('Somente o Administrador pode limpar todos os dados.', 'err');
       return;
     }
-    const emptyData: LibraryData = {
+    const deletedIds = Array.from(
+      new Set([
+        ...deletedShelfIds,
+        ...data.shelves.map((s) => s.id),
+        ...sharedShelfIds,
+      ])
+    );
+    const emptyData = {
+      version: (data as LibraryData & { version?: number }).version ?? 1,
       books: [],
-      shelves: data.shelves,
+      shelves: [],
       loans: [],
-    };
+    } as LibraryData;
+
     data.books.forEach((b) => removeBookOwnerInfo(b.id));
     await clearAllLibraryData(emptyData);
+
     setData(emptyData);
     setSelectedBookId(null);
     setHighlightedBookId(null);
     setSharedShelfIds([]);
-    setDeletedShelfIds([]);
+    setShelfOwners({});
+    setOwnerProfiles({});
+    setDeletedShelfIds(deletedIds);
+
     try {
       window.localStorage.removeItem(SHARED_SHELVES_KEY);
-      window.localStorage.removeItem(DELETED_SHELVES_KEY);
+      window.localStorage.removeItem(SHELF_OWNERS_KEY);
+      window.localStorage.removeItem(OWNER_PROFILES_KEY);
+      window.localStorage.setItem(DELETED_SHELVES_KEY, JSON.stringify(deletedIds));
+
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const k = window.localStorage.key(i);
+        if (!k) continue;
+        if (
+          k.startsWith('ex-libris:book-owner') ||
+          k.startsWith('ex-libris:shelf-owner') ||
+          k.startsWith('ex-libris:first-open-seen') ||
+          k.startsWith('exlibris:library') ||
+          k.startsWith('ex-libris:library')
+        ) {
+          keysToRemove.push(k);
+        }
+      }
+      keysToRemove.forEach((k) => window.localStorage.removeItem(k));
     } catch {
       // ignora falha de storage
     }
-    showToast('Todos os dados foram limpos.');
+
+    try {
+      if (typeof window.indexedDB !== 'undefined' && typeof window.indexedDB.databases === 'function') {
+        const dbs = await window.indexedDB.databases();
+        for (const db of dbs) {
+          if (db?.name && /ex.?libris|firestore|firebase/i.test(db.name)) {
+            window.indexedDB.deleteDatabase(db.name);
+          }
+        }
+      }
+    } catch {
+      // ignora falha de indexedDB
+    }
+
+    showToast('Todos os dados, estantes e empréstimos foram limpos.');
   };
 
   const navItems: {
