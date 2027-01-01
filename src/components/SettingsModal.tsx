@@ -174,7 +174,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {/* Compartilhamento de estantes */}
-          {userShelves.length > 0 && onToggleShelfSharing && (
+          {onToggleShelfSharing && (
             <div className="rounded-2xl border border-[#E2D9C9] bg-white p-3.5 space-y-2">
               <div className="flex items-center justify-between">
                 <p className="text-sm font-semibold text-[#1D221F] flex items-center gap-1.5">
@@ -183,7 +183,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </p>
               </div>
               <div className="space-y-1.5">
-                {userShelves.map((shelf) => (
+                {userShelves.length === 0 ? (<p className="text-xs text-[#5A625C]">Nenhuma estante cadastrada.</p>) : userShelves.map((shelf) => (
                   <label
                     key={shelf.id}
                     className="flex items-center justify-between rounded-xl bg-[#FAF6F1] px-3 py-2 text-xs cursor-pointer"

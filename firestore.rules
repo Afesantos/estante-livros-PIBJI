@@ -5,33 +5,42 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isAdmin() {
-      return isSignedIn()
-        && request.auth.token.email == 'afesantos@hotmail.com';
+    function isAnonymous() {
+      return isSignedIn() && request.auth.token.firebase.sign_in_provider == 'anonymous';
     }
 
-    match /users/{uid} {
-      allow read, write: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+    function isAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email != null &&
+        request.auth.token.email == 'afesantos@hotmail.com';
+    }
+
+    function isShelfOwner(shelfData) {
+      return isSignedIn() && !isAnonymous() &&
+        (shelfData.ownerId == request.auth.uid || isAdmin());
     }
 
     match /shelves/{shelfId} {
-      allow read: if resource.data.isShared == true
-        || isAdmin()
-        || (isSignedIn() && resource.data.ownerId == request.auth.uid);
-      allow create: if isSignedIn()
-        && (isAdmin() || request.resource.data.ownerId == request.auth.uid);
-      allow update, delete: if isSignedIn()
-        && (isAdmin() || resource.data.ownerId == request.auth.uid);
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && !isAnonymous();
+      allow update, delete: if isShelfOwner(resource.data);
     }
 
     match /books/{bookId} {
-      allow read: if resource.data.isShared == true
-        || isAdmin()
-        || (isSignedIn() && resource.data.ownerId == request.auth.uid);
-      allow create: if isSignedIn()
-        && (isAdmin() || request.resource.data.ownerId == request.auth.uid);
-      allow update, delete: if isSignedIn()
-        && (isAdmin() || resource.data.ownerId == request.auth.uid);
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && !isAnonymous();
+      allow update, delete: if isSignedIn() && !isAnonymous() &&
+        (resource.data.ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /loans/{loanId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isSignedIn() && !isAnonymous();
+    }
+
+    match /meta/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
     }
   }
 }
