@@ -604,6 +604,12 @@ const buildLoanWhatsAppUrl = ({
     [visibleShelves]
   );
 
+  const isEffectiveAdmin = (user: UserProfile | null | undefined): boolean => {
+    if (!user) return false;
+    const email = (user.email || '').trim().toLowerCase();
+    return isAdminUser(user) || user.role === 'admin' || email === 'afesantos@hotmail.com';
+  };
+
   const visibleBooks = useMemo(() => {
     if (currentUser?.isAnonymous) {
       const fromVisibleShelves = data.books.filter((b) => visibleShelfIds.has(b.shelfId));
@@ -614,7 +620,7 @@ const buildLoanWhatsAppUrl = ({
       return data.books;
     }
     return data.books.filter((b) => visibleShelfIds.has(b.shelfId));
-  }, [currentUser, data.books, visibleShelfIds]);
+  }, [currentUser, data.books, visibleShelfIds, currentUser?.email, currentUser?.role]);
 
   const visibleBookIds = useMemo(
     () => new Set(visibleBooks.map((b) => b.id)),
@@ -1266,12 +1272,6 @@ const buildLoanWhatsAppUrl = ({
     showToast('Acervo de exemplo restaurado.');
   };
 
-  const isEffectiveAdmin = (user: UserProfile | null | undefined): boolean => {
-    if (!user) return false;
-    const email = (user.email || '').trim().toLowerCase();
-    return isAdminUser(user) || user.role === 'admin' || email === 'afesantos@hotmail.com';
-  };
-
   const handleClearCatalogBooks = async () => {
     if (!ensureOnline('limpar os livros do Catálogo')) return;
     if (!isEffectiveAdmin(currentUser)) {
@@ -1284,7 +1284,9 @@ const buildLoanWhatsAppUrl = ({
       books: [],
       loans: [],
     };
-    await clearAllLibraryData(clearedData);
+    if (typeof clearAllLibraryData === 'function') {
+      await clearAllLibraryData(clearedData);
+    }
     setData(clearedData);
     setSelectedBookId(null);
     setHighlightedBookId(null);
