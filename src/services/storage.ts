@@ -37,6 +37,12 @@ function setInitializedFlag(): void {
 
 let dbInstance: Database | null = null;
 let initPromise: Promise<LibraryData> | null = null;
+const SAVE_DEBOUNCE_MS = 450;
+const LOCALSTORAGE_MAX_CHARS = 2_000_000;
+let pendingSaveTimer: number | null = null;
+let pendingSaveData: LibraryData | null = null;
+let sqliteWriteInFlight = false;
+let sqliteWriteQueued = false;
 
 function getSqlJs(): Promise<SqlJsStatic> {
   if (!sqlPromise) {
@@ -201,26 +207,80 @@ export function loadLibraryData(): LibraryData {
   return createEmptyLibraryData();
 }
 
-/**
- * Salva os dados tanto no SQLite (persistido no IndexedDB) quanto no localStorage (espelho de segurança).
- */
-export function saveLibraryData(data: LibraryData): void {
-  try {
-    window.localStorage.setItem(INITIALIZED_FLAG_KEY, '1');
-    window.localStorage.setItem(LEGACY_LOCALSTORAGE_KEY, JSON.stringify(data));
-  } catch {
-    // Caso estoure o limite de ~5MB do localStorage, o SQLite/IndexedDB continua salvando normalmente
+async function flushSqliteSave(): Promise<void> {
+  if (!dbInstance || !pendingSaveData) return;
+  if (sqliteWriteInFlight) {
+    sqliteWriteQueued = true;
+    return;
   }
 
-  if (dbInstance) {
-    try {
-      writeDataToDb(dbInstance, data);
-      const bytes = dbInstance.export();
-      void saveBytesToIdb(bytes);
-    } catch (err) {
-      console.error('Erro ao salvar no SQLite (IndexedDB):', err);
+  const snapshot = pendingSaveData;
+  pendingSaveData = null;
+  sqliteWriteInFlight = true;
+
+  try {
+    writeDataToDb(dbInstance, snapshot);
+    const bytes = dbInstance.export();
+    await saveBytesToIdb(bytes);
+  } catch (err) {
+    console.error('Erro ao salvar no SQLite (IndexedDB):', err);
+  } finally {
+    sqliteWriteInFlight = false;
+    if (sqliteWriteQueued && pendingSaveData) {
+      sqliteWriteQueued = false;
+      void flushSqliteSave();
+    } else {
+      sqliteWriteQueued = false;
     }
   }
+}
+
+/**
+ * Força a gravação imediata de qualquer alteração pendente (útil em beforeunload/visibilitychange).
+ */
+export function flushPendingLibrarySave(): void {
+  if (pendingSaveTimer !== null) {
+    window.clearTimeout(pendingSaveTimer);
+    pendingSaveTimer = null;
+  }
+  if (pendingSaveData) {
+    void flushSqliteSave();
+  }
+}
+
+/**
+ * Salva os dados com debounce no SQLite (IndexedDB) e proteção de tamanho/quota no localStorage,
+ * evitando travamentos da UI no Android ao cadastrar/editar livros com capas em Base64.
+ */
+export function saveLibraryData(data: LibraryData): void {
+  pendingSaveData = data;
+
+  if (pendingSaveTimer !== null) {
+    window.clearTimeout(pendingSaveTimer);
+  }
+
+  pendingSaveTimer = window.setTimeout(() => {
+    pendingSaveTimer = null;
+    const latest = pendingSaveData;
+    if (!latest) return;
+
+    try {
+      window.localStorage.setItem(INITIALIZED_FLAG_KEY, '1');
+      const serialized = JSON.stringify(latest);
+      if (serialized.length <= LOCALSTORAGE_MAX_CHARS) {
+        window.localStorage.setItem(LEGACY_LOCALSTORAGE_KEY, serialized);
+      } else {
+        // Evita QuotaExceededError e travamento de thread no Android quando o JSON cresce por causa de capas Base64
+        window.localStorage.removeItem(LEGACY_LOCALSTORAGE_KEY);
+      }
+    } catch {
+      // Ignora erro de quota/acesso ao localStorage; o SQLite/IndexedDB segue como persistência principal
+    }
+
+    if (dbInstance) {
+      void flushSqliteSave();
+    }
+  }, SAVE_DEBOUNCE_MS);
 }
 
 export function exportLibraryJson(data: LibraryData): void {
@@ -270,6 +330,12 @@ export async function importLibraryJson(file: File): Promise<LibraryData> {
  * mantendo a estrutura de tabelas pronta para novos cadastros.
  */
 export async function clearAllLibraryData(emptyData: LibraryData): Promise<void> {
+  if (pendingSaveTimer !== null) {
+    window.clearTimeout(pendingSaveTimer);
+    pendingSaveTimer = null;
+  }
+  pendingSaveData = null;
+
   try {
     window.localStorage.removeItem(LEGACY_LOCALSTORAGE_KEY);
     window.localStorage.removeItem('ex_libris_last_shelf_id');
