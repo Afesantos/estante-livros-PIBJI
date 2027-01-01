@@ -1662,13 +1662,11 @@ const buildLoanWhatsAppUrl = ({
         )}
 
         {activeTab === 'estantes' && (
-          <div className="space-y-4">
+          <div className="w-full max-w-full overflow-x-clip space-y-4 min-w-0">
             <div className="flex flex-wrap items-center gap-2 min-w-0">
               <button
                 type="button"
-                onClick={() =>
-                  setShelfViewMode((prev) => (prev === 'mine' ? 'manage' : 'mine'))
-                }
+                onClick={() => setShelfViewMode('mine')}
                 className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors ${
                   shelfViewMode === 'mine'
                     ? 'bg-[#EAE0D0] text-[#1D221F]'
@@ -1676,13 +1674,11 @@ const buildLoanWhatsAppUrl = ({
                 }`}
               >
                 <Library className="h-4 w-4" />
-                <span>{shelfViewMode === 'mine' ? 'Gerenciar Estantes' : 'Minhas Estantes'}</span>
+                <span>Minhas Estantes</span>
               </button>
               <button
                 type="button"
-                onClick={() =>
-                  setShelfViewMode((prev) => (prev === 'shared' ? 'manage' : 'shared'))
-                }
+                onClick={() => setShelfViewMode('shared')}
                 className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors ${
                   shelfViewMode === 'shared'
                     ? 'bg-[#EAE0D0] text-[#1D221F]'
@@ -1690,7 +1686,7 @@ const buildLoanWhatsAppUrl = ({
                 }`}
               >
                 <Library className="h-4 w-4" />
-                <span>{shelfViewMode === 'shared' ? 'Gerenciar Estantes' : 'Estantes Compartilhadas'}</span>
+                <span>Estantes Compartilhadas</span>
               </button>
             </div>
             {shelfViewMode !== 'manage' ? (

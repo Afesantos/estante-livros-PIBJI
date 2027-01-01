@@ -165,7 +165,7 @@ export const MyShelvesShelfView: React.FC<MyShelvesShelfViewProps> = ({
   }
 
   return (
-    <div className="relative mx-auto w-full max-w-2xl overflow-x-clip rounded-3xl border border-[#E8DFD1] bg-[#FCF8F2] p-3.5 pb-28 shadow-sm sm:p-5 sm:pb-24">
+    <div className="relative mx-auto w-full max-w-full overflow-x-clip rounded-3xl border border-[#E8DFD1] bg-[#FCF8F2] p-3 pb-28 shadow-sm sm:max-w-2xl sm:p-5 sm:pb-24">
       {/* Cabeçalho */}
       <div className="mb-4 flex items-center justify-between gap-2">
         <div className="flex items-center gap-3 min-w-0">
@@ -211,7 +211,7 @@ export const MyShelvesShelfView: React.FC<MyShelvesShelfViewProps> = ({
                 key={shelf.id}
                 type="button"
                 onClick={() => setSelectedShelfId(shelf.id)}
-                className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                className={`max-w-full truncate rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
                   active
                     ? 'bg-[#24473A] text-white'
                     : 'border border-[#D8CEBC] bg-white text-[#4A433B] hover:bg-[#F3ECE1]'
@@ -233,7 +233,7 @@ export const MyShelvesShelfView: React.FC<MyShelvesShelfViewProps> = ({
             {stats.total} {stats.total === 1 ? 'Livro Catalogado' : 'Livros Catalogados'}
           </span>
         </div>
-        <div className="grid grid-cols-3 gap-3 text-[11px] text-[#4A433B]">
+        <div className="grid grid-cols-1 gap-2.5 text-[11px] text-[#4A433B] sm:grid-cols-3 sm:gap-3">
           <div>
             <div className="mb-1.5 font-medium">
               <strong className="text-[#1D221F]">{stats.lendo}</strong> Lendo ({stats.lendoPct}%)
@@ -294,7 +294,7 @@ export const MyShelvesShelfView: React.FC<MyShelvesShelfViewProps> = ({
             key={pill.id}
             type="button"
             onClick={() => setStatusFilter(pill.id)}
-            className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+            className={`max-w-full truncate rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
               statusFilter === pill.id
                 ? 'bg-[#EAE0D0] text-[#1D221F]'
                 : 'border border-[#D8CEBC] bg-white text-[#5A5248] hover:bg-[#F5EFE6]'
@@ -306,7 +306,7 @@ export const MyShelvesShelfView: React.FC<MyShelvesShelfViewProps> = ({
       </div>
 
       {/* Alternador de visualização: Estante | Grade | Lista */}
-      <div className="mb-5 grid grid-cols-3 rounded-full border border-[#D8CEBC] bg-white p-1">
+      <div className="mb-5 grid w-full grid-cols-3 rounded-full border border-[#D8CEBC] bg-white p-1 [&>*]:min-w-0">
         {[
           { id: 'estante' as ViewMode, label: 'Estante', icon: Library },
           { id: 'grade' as ViewMode, label: 'Grade', icon: Grid3X3 },
@@ -343,7 +343,7 @@ export const MyShelvesShelfView: React.FC<MyShelvesShelfViewProps> = ({
           <div className="space-y-8">
             {rows.map((row, rowIdx) => (
               <div key={rowIdx}>
-                <div className="grid grid-cols-3 gap-3 sm:gap-5 px-2">
+                <div className="grid grid-cols-3 gap-2 px-1 sm:gap-5 sm:px-2 [&>*]:min-w-0">
                   {row.map((book) => (
                     <button
                       key={book.id}
@@ -387,7 +387,7 @@ export const MyShelvesShelfView: React.FC<MyShelvesShelfViewProps> = ({
                 {/* Prateleira de madeira */}
                 <div className="h-3 w-full rounded-sm bg-gradient-to-b from-[#EBD5B8] via-[#DCC09A] to-[#C2A076] shadow-[0_6px_12px_-2px_rgba(68,48,25,0.28)]" />
                 {/* Etiquetas de status abaixo da prateleira */}
-                <div className="mt-2.5 grid grid-cols-3 gap-3 sm:gap-5 px-2">
+                <div className="mt-2.5 grid grid-cols-3 gap-2 px-1 sm:gap-5 sm:px-2 [&>*]:min-w-0">
                   {row.map((book) => {
                     const statusLabel = getStatusLabel(book);
                     const isReading = book.readStatus === 'lendo';
