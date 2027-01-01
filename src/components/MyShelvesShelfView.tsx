@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
+  ChevronRight,
   Grid3X3,
   Library,
   List,
@@ -73,16 +74,15 @@ export const MyShelvesShelfView: React.FC<MyShelvesShelfViewProps> = ({
     return shelves.filter((s) => getIsOwnedByCurrentUser(s));
   }, [shelves, shelfOwners, currentUserId, mode, sharedSet]);
 
-  const [selectedShelfId, setSelectedShelfId] = useState<string>(
-    myShelves[0]?.id || ''
-  );
+  const [selectedShelfId, setSelectedShelfId] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('todos');
   const [viewMode, setViewMode] = useState<ViewMode>('estante');
   const [showFilters, setShowFilters] = useState(false);
 
-  const activeShelf =
-    myShelves.find((s) => s.id === selectedShelfId) || myShelves[0] || null;
+  const activeShelf = selectedShelfId
+    ? myShelves.find((s) => s.id === selectedShelfId) || null
+    : null;
 
   const activeLoanBookIds = useMemo(() => {
     return new Set(
@@ -146,6 +146,17 @@ export const MyShelvesShelfView: React.FC<MyShelvesShelfViewProps> = ({
     return 'Não lido';
   };
 
+  const bookCountByShelf = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const s of myShelves) counts.set(s.id, 0);
+    for (const b of books) {
+      if (counts.has(b.shelfId)) {
+        counts.set(b.shelfId, (counts.get(b.shelfId) || 0) + 1);
+      }
+    }
+    return counts;
+  }, [myShelves, books]);
+
   if (myShelves.length === 0) {
     return (
       <div className="rounded-2xl border border-[#E5DDD0] bg-[#FAF6F0] p-8 text-center">
@@ -170,21 +181,75 @@ export const MyShelvesShelfView: React.FC<MyShelvesShelfViewProps> = ({
     );
   }
 
+  // Tela 1: Lista compacta com apenas o nome da estante e a quantidade de livros
+  if (!activeShelf) {
+    return (
+      <div className="w-full max-w-full overflow-x-clip rounded-3xl border border-[#E8DFD1] bg-[#FCF8F2] p-4 shadow-sm sm:p-5">
+        <div className="mb-4 flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <h2 className="truncate text-lg font-semibold text-[#1D221F]">
+              {mode === 'shared' ? 'Estantes Compartilhadas' : 'Minhas Estantes'}
+            </h2>
+          </div>
+          {mode !== 'shared' && onCreateShelf && (
+            <button
+              type="button"
+              onClick={onCreateShelf}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#24473A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1C382E] cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Cadastrar Estante
+            </button>
+          )}
+        </div>
+
+        <ul className="space-y-2.5">
+          {myShelves.map((shelf) => {
+            const count = bookCountByShelf.get(shelf.id) || 0;
+            return (
+              <li key={shelf.id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setStatusFilter('todos');
+                    setViewMode('estante');
+                    setSelectedShelfId(shelf.id);
+                  }}
+                  className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#E5DDD0] bg-white px-4 py-3.5 text-left transition-colors hover:bg-[#FAF6F0] cursor-pointer min-w-0"
+                >
+                  <span className="truncate text-sm font-semibold text-[#1D221F]">
+                    {shelf.name}
+                  </span>
+                  <span className="flex shrink-0 items-center gap-2">
+                    <span className="rounded-full bg-[#EFE7DA] px-2.5 py-0.5 text-xs font-semibold text-[#24473A]">
+                      {count} {count === 1 ? 'livro' : 'livros'}
+                    </span>
+                    <ChevronRight className="h-4 w-4 text-[#6B6257]" />
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    );
+  }
+
+  // Tela 2: Visualização completa da estante selecionada (layout Minha Estante)
   return (
     <div className="relative mx-auto w-full max-w-full overflow-x-clip rounded-3xl border border-[#E8DFD1] bg-[#FCF8F2] p-3 pb-28 shadow-sm sm:max-w-2xl sm:p-5 sm:pb-24">
       {/* Cabeçalho */}
       <div className="mb-4 flex items-center justify-between gap-2">
         <div className="flex items-center gap-3 min-w-0">
-          {onBack && (
-            <button
-              type="button"
-              onClick={onBack}
+          <button
+            type="button"
+            onClick={() => setSelectedShelfId('')}
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#1D221F] hover:bg-[#EFE6D8]"
               aria-label="Voltar"
             >
               <ArrowLeft className="h-5 w-5" />
-            </button>
-          )}
+          </button>
           <div className="min-w-0">
             <h2 className="truncate text-xl font-semibold tracking-tight text-[#1D221F]">
               {mode === 'shared' ? 'Estantes Compartilhadas' : 'Minha Estante'}
