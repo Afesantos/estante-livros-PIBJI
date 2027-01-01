@@ -3,11 +3,38 @@ import { LibraryData, Book, Bookshelf, LoanRecord } from '../types';
 import { createSeedData } from '../data/seed';
 
 const LEGACY_LOCALSTORAGE_KEY = 'ex_libris_library_data_v1';
+const INITIALIZED_FLAG_KEY = 'ex_libris_initialized_v1';
 const IDB_NAME = 'ex_libris_sqlite_db';
 const IDB_STORE = 'database';
 const IDB_KEY = 'library_sqlite_bytes';
 
 let sqlPromise: Promise<SqlJsStatic> | null = null;
+function createEmptyLibraryData(): LibraryData {
+  return {
+    version: 1,
+    books: [],
+    shelves: [],
+    loans: [],
+  };
+}
+
+function hasClearedOrInitializedFlag(): boolean {
+  try {
+    return window.localStorage.getItem(INITIALIZED_FLAG_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function setInitializedFlag(): void {
+  try {
+    window.localStorage.setItem(INITIALIZED_FLAG_KEY, '1');
+  } catch {
+    // Ignora erro de localStorage
+  }
+}
+
+
 let dbInstance: Database | null = null;
 let initPromise: Promise<LibraryData> | null = null;
 
@@ -137,9 +164,10 @@ export async function initLibraryStorage(): Promise<LibraryData> {
       ensureSchema(dbInstance);
     }
 
-    // Migração transparente do localStorage antigo (se existir)
+    // Migração transparente do localStorage antigo (se existir), sem recriar seed após limpeza
     const legacy = loadLibraryData();
     writeDataToDb(dbInstance, legacy);
+    setInitializedFlag();
     await saveBytesToIdb(dbInstance.export());
     return legacy;
   })();
@@ -157,6 +185,7 @@ export function loadLibraryData(): LibraryData {
       const parsed = JSON.parse(raw) as Partial<LibraryData>;
       if (Array.isArray(parsed.books) && Array.isArray(parsed.shelves)) {
         return {
+          version: typeof parsed.version === 'number' ? parsed.version : 1,
           books: parsed.books,
           shelves: parsed.shelves,
           loans: Array.isArray(parsed.loans) ? parsed.loans : [],
@@ -166,7 +195,10 @@ export function loadLibraryData(): LibraryData {
   } catch {
     // Ignora erro de parse/localStorage
   }
-  return createSeedData();
+  if (hasClearedOrInitializedFlag()) {
+    return createEmptyLibraryData();
+  }
+  return createEmptyLibraryData();
 }
 
 /**
@@ -174,6 +206,7 @@ export function loadLibraryData(): LibraryData {
  */
 export function saveLibraryData(data: LibraryData): void {
   try {
+    window.localStorage.setItem(INITIALIZED_FLAG_KEY, '1');
     window.localStorage.setItem(LEGACY_LOCALSTORAGE_KEY, JSON.stringify(data));
   } catch {
     // Caso estoure o limite de ~5MB do localStorage, o SQLite/IndexedDB continua salvando normalmente
@@ -240,6 +273,7 @@ export async function clearAllLibraryData(emptyData: LibraryData): Promise<void>
   try {
     window.localStorage.removeItem(LEGACY_LOCALSTORAGE_KEY);
     window.localStorage.removeItem('ex_libris_last_shelf_id');
+    window.localStorage.setItem(INITIALIZED_FLAG_KEY, '1');
   } catch {
     // Ignora erro de localStorage
   }
