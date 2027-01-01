@@ -252,7 +252,7 @@ export const MyShelvesShelfView: React.FC<MyShelvesShelfViewProps> = ({
           </button>
           <div className="min-w-0">
             <h2 className="truncate text-xl font-semibold tracking-tight text-[#1D221F]">
-              {mode === 'shared' ? 'Estantes Compartilhadas' : 'Minha Estante'}
+              {activeShelf.name}
             </h2>
             <p className="truncate text-xs text-[#6B6257]">
               {activeShelf?.name || 'Estante Principal'} · {stats.total}{' '}

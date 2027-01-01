@@ -1149,18 +1149,30 @@ const buildLoanWhatsAppUrl = ({
       levels: normalizeShelfLevels(shelfData.levels),
       id: createId('shelf'),
     };
+    const shelfWithOwner = {
+      ...newShelf,
+      ...(currentUser?.uid ? { ownerId: currentUser.uid } : {}),
+    } as Bookshelf;
     if (currentUser?.uid) {
       saveShelfOwner(newShelf.id, currentUser.uid);
     }
-    setData((prev) => ({
-      ...prev,
-      shelves: [
-        ...prev.shelves.filter(
-          (s) => s.id !== DEMO_SHELF_ID && s.name.trim().toLowerCase() !== DEMO_SHELF_NAME.toLowerCase()
-        ),
-        newShelf,
-      ],
-    }));
+    setData((prev) => {
+      const next: LibraryData = {
+        ...prev,
+        shelves: [
+          ...prev.shelves.filter(
+            (s) => s.id !== DEMO_SHELF_ID && s.name.trim().toLowerCase() !== DEMO_SHELF_NAME.toLowerCase()
+          ),
+          shelfWithOwner,
+        ],
+      };
+      try {
+        saveLibraryData(next);
+      } catch (err) {
+        console.error('Falha ao persistir nova estante:', err);
+      }
+      return next;
+    });
     showToast(`Estante “${newShelf.name}” criada e selecionada!`);
     return newShelf;
   };
