@@ -57,14 +57,13 @@ export const MyShelvesShelfView: React.FC<MyShelvesShelfViewProps> = ({
       });
     }
     if (!currentUserId) return shelves;
-    const owned = shelves.filter((s) => {
+    return shelves.filter((s) => {
       const ownerId =
         shelfOwners[s.id] ||
         (s as Bookshelf & { ownerId?: string }).ownerId ||
         '';
       return !ownerId || ownerId === currentUserId;
     });
-    return owned.length > 0 ? owned : shelves;
   }, [shelves, shelfOwners, currentUserId, mode, sharedSet]);
 
   const [selectedShelfId, setSelectedShelfId] = useState<string>(

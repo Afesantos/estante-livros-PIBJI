@@ -98,6 +98,7 @@ export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('catalogo');
   const [showMyShelvesView, setShowMyShelvesView] = useState(false);
   const [shelfViewMode, setShelfViewMode] = useState<'mine' | 'shared'>('mine');
+  const [preferredShelfId, setPreferredShelfId] = useState<string | undefined>(undefined);
 
   // Modals & Drawers
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -787,7 +788,28 @@ const buildLoanWhatsAppUrl = ({
       return;
     }
 
-    const completenessError = validateBookCompleteness(bookData);
+    const userOwnedShelves =
+      currentUser && !currentUser.isAnonymous && currentUser.uid
+        ? visibleShelves.filter((s) => {
+            const ownerId =
+              mergedShelfOwners[s.id] ||
+              (s as Bookshelf & { ownerId?: string }).ownerId ||
+              '';
+            return !ownerId || ownerId === currentUser.uid;
+          })
+        : visibleShelves;
+    const resolvedShelfId =
+      bookData.shelfId ||
+      preferredShelfId ||
+      userOwnedShelves[0]?.id ||
+      visibleShelves[0]?.id ||
+      '';
+    const normalizedBookData = {
+      ...bookData,
+      shelfId: resolvedShelfId,
+    };
+
+    const completenessError = validateBookCompleteness(normalizedBookData);
     if (completenessError) {
       showToast(completenessError, 'err');
       return;
@@ -798,11 +820,11 @@ const buildLoanWhatsAppUrl = ({
       if (currentBook && !assertCanManageShelf(currentBook.shelfId, 'editar este livro')) {
         return;
       }
-      if (!assertCanManageShelf(bookData.shelfId, 'mover/editar livros nesta estante')) {
+      if (!assertCanManageShelf(normalizedBookData.shelfId, 'mover/editar livros nesta estante')) {
         return;
       }
     } else {
-      if (!assertCanManageShelf(bookData.shelfId, 'cadastrar livros nesta estante')) {
+      if (!assertCanManageShelf(normalizedBookData.shelfId, 'cadastrar livros nesta estante')) {
         return;
       }
     }
@@ -822,13 +844,13 @@ const buildLoanWhatsAppUrl = ({
                     ownerEmail: ownerInfo.ownerEmail,
                   }
                 : {};
-          return { ...b, ...bookData, ...preservedOwner };
+          return { ...b, ...normalizedBookData, ...preservedOwner };
         }),
       }));
       if (ownerInfo) {
         saveBookOwnerInfo(existingId, ownerInfo);
       }
-      showToast(`“${bookData.title}” atualizado.`);
+      showToast(`“${normalizedBookData.title}” atualizado.`);
     } else {
       const count = Math.max(1, Math.min(50, Math.floor(quantity || 1)));
       const now = new Date().toISOString();
@@ -838,7 +860,7 @@ const buildLoanWhatsAppUrl = ({
       for (let i = 0; i < count; i++) {
         const newBookId = createId('bk');
         const bookWithOwner = {
-          ...bookData,
+          ...normalizedBookData,
           ...(ownerInfo
             ? {
                 ownerId: ownerInfo.ownerId,
@@ -846,7 +868,7 @@ const buildLoanWhatsAppUrl = ({
                 ownerEmail: ownerInfo.ownerEmail,
               }
             : {}),
-          position: bookData.position + i,
+          position: normalizedBookData.position + i,
           id: newBookId,
           createdAt: now,
         } as Book;
@@ -866,8 +888,8 @@ const buildLoanWhatsAppUrl = ({
       const savedLoc = getLocationCode(newBooks[0], data.shelves);
       showToast(
         count > 1
-          ? `${count} exemplares de “${bookData.title}” salvos em ${savedLoc}!`
-          : `“${bookData.title}” salvo em ${savedLoc}!`
+          ? `${count} exemplares de “${normalizedBookData.title}” salvos em ${savedLoc}!`
+          : `“${normalizedBookData.title}” salvo em ${savedLoc}!`
       );
     }
     setEditingBook(null);
@@ -1698,11 +1720,7 @@ const buildLoanWhatsAppUrl = ({
               currentUserId={currentUser?.uid}
               shelfOwners={mergedShelfOwners}
               onSelectBook={(b) => setSelectedBookId(b.id)}
-              onAddBook={() => {
-                if (!ensureShelfForBookFlow('save')) return;
-                setEditingBook(null);
-                setBookFormOpen(true);
-              }}
+              onAddBook={(shelfId) => { if (!ensureShelfForBookFlow('save')) return; setPreferredShelfId(shelfId); setEditingBook(null); setBookFormOpen(true); }}
               onBack={() => setShelfViewMode('mine')}
               onCreateShelf={() => {
                 setEditingBook(null);
@@ -1817,6 +1835,7 @@ const buildLoanWhatsAppUrl = ({
           setPrefillLookup(null);
           setPrefillIsbn(undefined);
           setIsCopyPrefill(false);
+          setPreferredShelfId(undefined);
         }}
         onSave={handleSaveBook}
         editingBook={editingBook}
