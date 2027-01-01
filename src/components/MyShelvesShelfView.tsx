@@ -7,10 +7,12 @@ import {
   Library,
   List,
   MoreVertical,
+  Pencil,
   Plus,
   Search,
   SlidersHorizontal,
   Star,
+  Trash2,
 } from 'lucide-react';
 import { Book, Bookshelf, LoanRecord } from '../types';
 
@@ -26,6 +28,8 @@ interface MyShelvesShelfViewProps {
   onAddBook: (shelfId?: string) => void;
   onBack?: () => void;
   onCreateShelf?: () => void;
+  onEditShelf?: (shelf: Bookshelf) => void;
+  onDeleteShelf?: (shelf: Bookshelf) => void;
 }
 
 type StatusFilter = 'todos' | 'nao_lidos' | 'lendo' | 'favoritos';
@@ -43,6 +47,8 @@ export const MyShelvesShelfView: React.FC<MyShelvesShelfViewProps> = ({
   onAddBook,
   onBack,
   onCreateShelf,
+  onEditShelf,
+  onDeleteShelf,
 }) => {
   const sharedSet = useMemo(() => new Set(sharedShelfIds), [sharedShelfIds]);
 
@@ -219,28 +225,78 @@ export const MyShelvesShelfView: React.FC<MyShelvesShelfViewProps> = ({
         <ul className="space-y-2.5">
           {myShelves.map((shelf) => {
             const count = bookCountByShelf.get(shelf.id) || 0;
+            const canDelete = count === 0;
             return (
               <li key={shelf.id}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchQuery('');
-                    setStatusFilter('todos');
-                    setViewMode('estante');
-                    setSelectedShelfId(shelf.id);
-                  }}
-                  className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#E5DDD0] bg-white px-4 py-3.5 text-left transition-colors hover:bg-[#FAF6F0] cursor-pointer min-w-0"
-                >
-                  <span className="truncate text-sm font-semibold text-[#1D221F]">
-                    {shelf.name}
-                  </span>
-                  <span className="flex shrink-0 items-center gap-2">
-                    <span className="rounded-full bg-[#EFE7DA] px-2.5 py-0.5 text-xs font-semibold text-[#24473A]">
-                      {count} {count === 1 ? 'livro' : 'livros'}
+                <div className="flex w-full items-center justify-between gap-2 rounded-2xl border border-[#E5DDD0] bg-white px-3 py-2.5 transition-colors hover:bg-[#FAF6F0] min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setStatusFilter('todos');
+                      setViewMode('estante');
+                      setSelectedShelfId(shelf.id);
+                    }}
+                    className="flex flex-1 items-center justify-between gap-3 py-1 pl-1 text-left cursor-pointer min-w-0"
+                  >
+                    <span className="truncate text-sm font-semibold text-[#1D221F]">
+                      {shelf.name}
                     </span>
-                    <ChevronRight className="h-4 w-4 text-[#6B6257]" />
-                  </span>
-                </button>
+                    <span className="flex shrink-0 items-center gap-2">
+                      <span className="rounded-full bg-[#EFE7DA] px-2.5 py-0.5 text-xs font-semibold text-[#24473A]">
+                        {count} {count === 1 ? 'livro' : 'livros'}
+                      </span>
+                      <ChevronRight className="h-4 w-4 text-[#6B6257]" />
+                    </span>
+                  </button>
+
+                  {mode === 'mine' && (onEditShelf || onDeleteShelf) && (
+                    <div className="flex shrink-0 items-center gap-1 border-l border-[#EFE7DA] pl-2">
+                      {onEditShelf && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onEditShelf(shelf);
+                          }}
+                          aria-label={`Editar estante ${shelf.name}`}
+                          title="Editar estante"
+                          className="rounded-lg p-2 text-[#4B534E] hover:bg-[#EFE7DA] hover:text-[#1D221F] transition-colors cursor-pointer"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                      )}
+                      {onDeleteShelf && (
+                        <button
+                          type="button"
+                          disabled={!canDelete}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (!canDelete) return;
+                            onDeleteShelf(shelf);
+                          }}
+                          aria-label={
+                            canDelete
+                              ? `Excluir estante ${shelf.name}`
+                              : `Não é possível excluir ${shelf.name}: possui ${count} ${count === 1 ? 'livro' : 'livros'}`
+                          }
+                          title={
+                            canDelete
+                              ? 'Excluir estante'
+                              : `Remova os ${count} ${count === 1 ? 'livro' : 'livros'} desta estante para excluir`
+                          }
+                          className={`rounded-lg p-2 transition-colors ${
+                            canDelete
+                              ? 'text-[#9A2E26] hover:bg-[#FDF5F4] cursor-pointer'
+                              : 'text-[#B5AEA4] opacity-45 cursor-not-allowed'
+                          }`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
               </li>
             );
           })}

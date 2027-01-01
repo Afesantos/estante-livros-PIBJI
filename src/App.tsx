@@ -1839,6 +1839,39 @@ const buildLoanWhatsAppUrl = ({
                 setNewShelfLevels(4);
                 setCreateShelfModalOpen(true);
               }}
+              onEditShelf={(shelf) => {
+                if (!ensureOnline('editar estante')) return;
+                if (!canCreateShelf(currentUser)) {
+                  showToast('Usuário anônimo não pode editar estantes. Faça login.', 'err');
+                  setAuthModalOpen(true);
+                  return;
+                }
+                const nextName = window.prompt('Novo nome da estante:', shelf.name);
+                if (nextName === null) return;
+                const trimmed = nextName.trim();
+                if (!trimmed) {
+                  showToast('Informe um nome válido para a estante.', 'err');
+                  return;
+                }
+                setData((prev) => ({
+                  ...prev,
+                  shelves: prev.shelves.map((s) =>
+                    s.id === shelf.id ? { ...s, name: trimmed } : s
+                  ),
+                }));
+                showToast(`Estante renomeada para "${trimmed}".`, 'ok');
+              }}
+              onDeleteShelf={(shelf) => {
+                const shelfBooksCount = data.books.filter((b) => b.shelfId === shelf.id).length;
+                if (shelfBooksCount > 0) {
+                  showToast(
+                    `Não é possível excluir "${shelf.name}" pois existem ${shelfBooksCount} ${shelfBooksCount === 1 ? 'livro cadastrado' : 'livros cadastrados'} nela.`,
+                    'err'
+                  );
+                  return;
+                }
+                handleDeleteShelf(shelf.id);
+              }}
             />
             {false && (
               <BookshelfMapView
