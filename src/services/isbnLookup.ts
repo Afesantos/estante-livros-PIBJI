@@ -205,6 +205,70 @@ async function lookupFromOpenLibrarySearch(normalized: string): Promise<IsbnBook
   };
 }
 
+
+/**
+ * Converte um ISBN-13 brasileiro/internacional (prefixo 978) para ISBN-10.
+ */
+export function isbn13ToIsbn10(isbn13: string): string | null {
+  const clean = isbn13.replace(/[^0-9Xx]/g, '');
+  if (clean.length !== 13 || !clean.startsWith('978')) return null;
+  const core = clean.slice(3, 12);
+  let sum = 0;
+  for (let i = 0; i < 9; i++) {
+    sum += Number(core[i]) * (10 - i);
+  }
+  const rem = 11 - (sum % 11);
+  const check = rem === 10 ? 'X' : rem === 11 ? '0' : String(rem);
+  return `${core}${check}`;
+}
+
+/**
+ * Gera a URL de busca direta na Amazon Brasil (não faz scraping no navegador por bloqueio de CORS).
+ */
+export function buildAmazonBookUrl(isbn?: string, title?: string): string {
+  const clean = (isbn || '').replace(/[^0-9Xx]/g, '');
+  const query = clean || (title || '').trim();
+  return `https://www.amazon.com.br/s?k=${encodeURIComponent(query)}&i=stripbooks`;
+}
+
+/**
+ * Consulta a BrasilAPI (CBL / mercado editorial brasileiro) — excelente para livros 978-65.
+ */
+const lookupFromBrasilApi = async (isbn: string): Promise<IsbnBookMetadata> => {
+  const normalized = normalizeIsbn(isbn);
+  if (!normalized) throw new Error('ISBN inválido');
+  const url = `https://brasilapi.com.br/api/isbn/v1/${encodeURIComponent(normalized)}`;
+  const res = await fetchWithTimeout(url);
+  if (!res.ok) throw new Error(`BrasilAPI HTTP ${res.status}`);
+  const data = (await res.json()) as {
+    isbn?: string;
+    title?: string;
+    subtitle?: string;
+    authors?: string[];
+    publisher?: string;
+    synopsis?: string;
+    year?: number;
+    page_count?: number;
+    subjects?: string[];
+    cover_url?: string;
+  };
+  if (!data.title) throw new Error('BrasilAPI sem título');
+  return {
+    isbn: data.isbn || normalized,
+    title: data.title,
+    subtitle: data.subtitle,
+    author: Array.isArray(data.authors) && data.authors.length > 0 ? data.authors.join(', ') : undefined,
+    publisher: data.publisher,
+    synopsis: data.synopsis,
+    year: data.year,
+    pages: data.page_count,
+    categories: data.subjects,
+    genre: data.subjects?.[0],
+    coverUrl: data.cover_url || undefined,
+    source: 'BrasilAPI (CBL)',
+  };
+};
+
 export const lookupIsbnMetadata = async (isbn: string, options?: { bypassCache?: boolean }): Promise<IsbnBookMetadata | null> => {
   const normalized = normalizeIsbn(isbn);
   if (!normalized) return null;
@@ -212,15 +276,23 @@ export const lookupIsbnMetadata = async (isbn: string, options?: { bypassCache?:
   // Modo 100% online: ignora cache em memória e localStorage para consultar sempre a internet
   void options;
 
-  const HARD_TIMEOUT_MS = 4500;
+  const isbn10 = normalized.length === 13 ? isbn13ToIsbn10(normalized) : null;
+  const candidates = [normalized, ...(isbn10 ? [isbn10] : [])];
+
+  const HARD_TIMEOUT_MS = 6000;
   let hardTimer: number | undefined;
   try {
+    const tasks: Promise<IsbnBookMetadata>[] = [];
+    for (const code of candidates) {
+      tasks.push(
+        lookupFromBrasilApi(code),
+        lookupFromGoogleBooks(code),
+        lookupFromOpenLibrary(code),
+        lookupFromOpenLibrarySearch(code)
+      );
+    }
     const result = await Promise.race<IsbnBookMetadata | null>([
-      Promise.any([
-        lookupFromGoogleBooks(normalized),
-        lookupFromOpenLibrary(normalized),
-        lookupFromOpenLibrarySearch(normalized),
-      ]),
+      Promise.any(tasks),
       new Promise<null>((resolve) => {
         hardTimer = window.setTimeout(() => resolve(null), HARD_TIMEOUT_MS);
       }),

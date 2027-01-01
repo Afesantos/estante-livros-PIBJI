@@ -708,7 +708,12 @@ const buildLoanWhatsAppUrl = ({
     const title = (bookData.title || '').trim();
     const author = (bookData.author || '').trim();
     const shelfId = (bookData.shelfId || '').trim();
+    const publisher = (bookData.publisher || '').trim();
+    const rawIsbn = (bookData.isbn || '').replace(/[^0-9Xx]/g, '');
 
+    if (!title && !author && !publisher && !rawIsbn) {
+      return 'Preencha os dados do livro antes de salvar (não é permitido cadastrar com todos os campos em branco).';
+    }
     if (!title || /^livro\s+isbn\s+/i.test(title)) {
       return 'Informe o título real do livro antes de salvar.';
     }
@@ -722,7 +727,6 @@ const buildLoanWhatsAppUrl = ({
     if (!hasShelf) {
       return 'A estante selecionada não existe mais. Escolha uma estante válida.';
     }
-    const rawIsbn = (bookData.isbn || '').replace(/[^0-9Xx]/g, '');
     if (rawIsbn && rawIsbn.length !== 10 && rawIsbn.length !== 13) {
       return 'ISBN inválido: informe um código com 10 ou 13 dígitos.';
     }
