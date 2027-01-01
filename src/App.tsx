@@ -1,4 +1,5 @@
 import { isAppAlreadyInstalled } from './utils/pwaInstall';
+import { MyShelvesShelfView } from './components/MyShelvesShelfView';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookMarked,
@@ -95,6 +96,7 @@ import {
 export function App() {
   const [data, setData] = useState<LibraryData>(() => loadLibraryData());
   const [activeTab, setActiveTab] = useState<ActiveTab>('catalogo');
+  const [showMyShelvesView, setShowMyShelvesView] = useState(false);
 
   // Modals & Drawers
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -1653,7 +1655,38 @@ const buildLoanWhatsAppUrl = ({
         )}
 
         {activeTab === 'estantes' && (
-          <BookshelfMapView
+          <div className="space-y-4">
+            <div className="flex items-center justify-end">
+              <button
+                type="button"
+                onClick={() => setShowMyShelvesView((v) => !v)}
+                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors ${
+                  showMyShelvesView
+                    ? 'bg-[#EAE0D0] text-[#1D221F]'
+                    : 'bg-[#24473A] text-white hover:bg-[#1C382E]'
+                }`}
+              >
+                <Library className="h-4 w-4" />
+                <span>{showMyShelvesView ? 'Voltar para Gerenciar Estantes' : 'Minhas Estantes'}</span>
+              </button>
+            </div>
+            {showMyShelvesView ? (
+              <MyShelvesShelfView
+                shelves={visibleShelves}
+                books={visibleBooks}
+                loans={visibleLoans}
+                currentUserId={currentUser?.uid}
+                shelfOwners={mergedShelfOwners}
+                onSelectBook={(b) => setSelectedBookId(b.id)}
+                onAddBook={() => {
+                  if (!ensureShelfForBookFlow('save')) return;
+                  setEditingBook(null);
+                  setBookFormOpen(true);
+                }}
+                onBack={() => setShowMyShelvesView(false)}
+              />
+            ) : (
+              <BookshelfMapView
             shelves={visibleShelves}
             books={visibleBooks}
             loans={visibleLoans}
@@ -1675,7 +1708,9 @@ const buildLoanWhatsAppUrl = ({
             shelfOwners={mergedShelfOwners}
             ownerProfiles={ownerProfiles}
             availableOwners={availableOwners}
-          />
+              />
+            )}
+          </div>
         )}
 
         {activeTab === 'emprestimos' && (
