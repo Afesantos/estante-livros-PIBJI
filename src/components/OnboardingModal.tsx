@@ -50,6 +50,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     pointerStartX.current = e.clientX;
     isDragging.current = true;
     setDragOffset(0);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignora caso o navegador não suporte captura
+    }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
