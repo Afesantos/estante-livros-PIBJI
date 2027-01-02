@@ -1,5 +1,6 @@
 import React from 'react';
-import { Eye, ShieldCheck, Smartphone, Trash2, X } from 'lucide-react';
+import { Eye, Monitor, Moon, ShieldCheck, Smartphone, Sun, Trash2, X } from 'lucide-react';
+import { ThemeMode } from '../utils/theme';
 
 export interface SettingsShelfOption {
   id: string;
@@ -27,6 +28,8 @@ export interface SettingsModalProps {
   showWelcomeOnStart?: boolean;
   onToggleShowWelcome?: (show: boolean) => void;
   onPreviewWelcome?: () => void;
+  themeMode?: ThemeMode;
+  onChangeThemeMode?: (mode: ThemeMode) => void;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -50,6 +53,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   showWelcomeOnStart = true,
   onToggleShowWelcome,
   onPreviewWelcome,
+  themeMode = 'light',
+  onChangeThemeMode,
 }) => {
   if (!open) return null;
 
@@ -60,10 +65,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       aria-modal="true"
       aria-labelledby="settings-modal-title"
     >
-      <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl border border-[#D8CEBC] bg-[#FAF6F1] p-5 text-[#1D221F] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#E5DCCB] pb-3">
+      <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl border border-[#D8CEBC] bg-[#FAF6F1] p-5 text-[#1D221F] shadow-2xl dark:border-[#2E3832] dark:bg-[#171B19] dark:text-[#F6F2EA]">
+        <div className="flex items-center justify-between border-b border-[#E5DCCB] pb-3 dark:border-[#2E3832]">
           <div>
-            <h2 id="settings-modal-title" className="font-display text-xl font-semibold text-[#1E3A2F]">
+            <h2 id="settings-modal-title" className="font-display text-xl font-semibold text-[#1E3A2F] dark:text-[#9FD3B8]">
               Configuração
             </h2>
             <p className="text-xs text-[#4B534E]">
@@ -125,6 +130,59 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </div>
           </div>
+
+
+          {/* Aparência (Modo Claro / Escuro) */}
+          {onChangeThemeMode && (
+            <div className="rounded-2xl border border-[#E2D9C9] bg-white p-3.5 space-y-2.5 dark:border-[#2E3832] dark:bg-[#1E2320]">
+              <div>
+                <p className="text-sm font-semibold text-[#1D221F] dark:text-[#F6F2EA]">
+                  Aparência
+                </p>
+                <p className="text-xs text-[#4B534E] dark:text-[#A9B2AC]">
+                  Escolha entre o tema claro, escuro ou seguir o sistema.
+                </p>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => onChangeThemeMode('light')}
+                  className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                    themeMode === 'light'
+                      ? 'border-[#24473A] bg-[#24473A] text-white'
+                      : 'border-[#D8CEBC] bg-[#FAF6F1] text-[#1D221F] hover:bg-[#EFE9DE] dark:border-[#3A433D] dark:bg-[#252B28] dark:text-[#F6F2EA] dark:hover:bg-[#2E3631]'
+                  }`}
+                >
+                  <Sun className="h-3.5 w-3.5" />
+                  Claro
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeThemeMode('dark')}
+                  className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                    themeMode === 'dark'
+                      ? 'border-[#24473A] bg-[#24473A] text-white'
+                      : 'border-[#D8CEBC] bg-[#FAF6F1] text-[#1D221F] hover:bg-[#EFE9DE] dark:border-[#3A433D] dark:bg-[#252B28] dark:text-[#F6F2EA] dark:hover:bg-[#2E3631]'
+                  }`}
+                >
+                  <Moon className="h-3.5 w-3.5" />
+                  Escuro
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeThemeMode('system')}
+                  className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                    themeMode === 'system'
+                      ? 'border-[#24473A] bg-[#24473A] text-white'
+                      : 'border-[#D8CEBC] bg-[#FAF6F1] text-[#1D221F] hover:bg-[#EFE9DE] dark:border-[#3A433D] dark:bg-[#252B28] dark:text-[#F6F2EA] dark:hover:bg-[#2E3631]'
+                  }`}
+                >
+                  <Monitor className="h-3.5 w-3.5" />
+                  Sistema
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Tela de boas-vindas */}
           <div className="rounded-2xl border border-[#E2D9C9] bg-white p-3.5 space-y-2.5">

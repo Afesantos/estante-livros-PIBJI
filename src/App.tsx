@@ -1,4 +1,5 @@
 import { isAppAlreadyInstalled } from './utils/pwaInstall';
+import { applyTheme, getSavedTheme, ThemeMode } from './utils/theme';
 import { MyShelvesShelfView } from './components/MyShelvesShelfView';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -136,6 +137,16 @@ export function App() {
   const [lendTargetBook, setLendTargetBook] = useState<Book | null>(null);
   const [lendModalOpen, setLendModalOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => getSavedTheme());
+
+  const handleChangeThemeMode = (mode: ThemeMode) => {
+    setThemeMode(mode);
+    applyTheme(mode);
+  };
+
+  useEffect(() => {
+    applyTheme(themeMode);
+  }, [themeMode]);
   const [helpOpen, setHelpOpen] = useState(false);
 
   // Cross-view navigation state
@@ -1638,9 +1649,9 @@ const buildLoanWhatsAppUrl = ({
   ];
 
   return (
-    <div className="min-h-screen paper-texture flex flex-col">
+    <div className="min-h-screen paper-texture flex flex-col bg-[#F6F2EA] text-[#1D221F] dark:bg-[#141715] dark:text-[#F6F2EA] transition-colors">
       {/* Top Header */}
-      <header className="sticky top-0 z-30 bg-[#FFFDF9]/92 backdrop-blur-md border-b border-[#E2D9C9] no-print">
+      <header className="sticky top-0 z-30 bg-[#FFFDF9]/92 backdrop-blur-md border-b border-[#E2D9C9] dark:bg-[#1A1F1C]/92 dark:border-[#2E3832] no-print">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
           {/* Brand */}
           <button
@@ -2446,6 +2457,8 @@ const buildLoanWhatsAppUrl = ({
           setSettingsOpen(false);
           setWelcomeOpen(true);
         }}
+        themeMode={themeMode}
+        onChangeThemeMode={handleChangeThemeMode}
       />
 
       <HelpCenterModal
