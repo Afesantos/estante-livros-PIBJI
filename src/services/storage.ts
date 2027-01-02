@@ -46,11 +46,8 @@ let sqliteWriteQueued = false;
 
 function getSqlJs(): Promise<SqlJsStatic> {
   if (!sqlPromise) {
-    // Em dev (localhost) o Vite serve public/ na raiz '/'; em producao/GitHub Pages usa BASE_URL
-    const isDev = Boolean((import.meta as { env?: { DEV?: boolean } }).env?.DEV);
-    const rawBase = isDev
-      ? '/'
-      : (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL || './';
+    // O Vite serve public/ sob BASE_URL tanto em dev quanto em produção
+    const rawBase = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL || '/estante-livros-PIBJI/';
     const baseUrl = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
     sqlPromise = initSqlJs({
       locateFile: (file: string) => `${baseUrl}${file}`,
