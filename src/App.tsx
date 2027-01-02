@@ -89,6 +89,7 @@ import {
 } from './services/authService';
 import {
   consumeGoogleRedirectResult,
+  isFirebaseConfigured,
   subscribeFirebaseAuthState,
   signInWithGoogle,
   signOutFromFirebase,
