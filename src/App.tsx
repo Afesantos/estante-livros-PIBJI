@@ -159,6 +159,10 @@ export function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+  const [editProfileOpen, setEditProfileOpen] = useState(false);
+  const [editProfileName, setEditProfileName] = useState('');
+  const [editProfileEmail, setEditProfileEmail] = useState('');
+  const [editProfilePhoto, setEditProfilePhoto] = useState('');
   const [adminStatusModalOpen, setAdminStatusModalOpen] = useState(false);
   const [brokenAvatarUrls, setBrokenAvatarUrls] = useState<string[]>([]);
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -549,6 +553,33 @@ const buildLoanWhatsAppUrl = ({
       return false;
     }
     return true;
+  };
+
+  const openEditProfileModal = () => {
+    if (!currentUser) return;
+    setEditProfileName(currentUser.isAnonymous ? '' : currentUser.name || '');
+    setEditProfileEmail(currentUser.isAnonymous ? '' : currentUser.email || '');
+    setEditProfilePhoto(currentUser.photoUrl || '');
+    setEditProfileOpen(true);
+  };
+
+  const handleSaveProfile = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser) return;
+    const trimmedName = editProfileName.trim();
+    const trimmedEmail = editProfileEmail.trim();
+    const trimmedPhoto = editProfilePhoto.trim();
+    const updated: UserProfile = normalizeAdminIdentity({
+      ...currentUser,
+      name: trimmedName || currentUser.name || 'Usuário',
+      email: trimmedEmail || currentUser.email,
+      photoUrl: trimmedPhoto || undefined,
+      isAnonymous: false,
+    });
+    saveStoredUser(updated);
+    setCurrentUser(updated);
+    setEditProfileOpen(false);
+    showToast('Dados do usuário atualizados.');
   };
 
   const handleLogout = async () => {
@@ -1664,7 +1695,7 @@ const buildLoanWhatsAppUrl = ({
   ];
 
   return (
-    <div className="min-h-screen paper-texture flex flex-col bg-[#F6F2EA] text-[#1D221F] dark:bg-[#141715] dark:text-[#F6F2EA] transition-colors">
+    <div className="min-h-screen paper-texture flex flex-col overscroll-y-none bg-[#F6F2EA] text-[#1D221F] dark:bg-[#141715] dark:text-[#F6F2EA] transition-colors">
       {/* Top Header */}
       <header className="sticky top-0 z-30 bg-[#FFFDF9]/92 backdrop-blur-md border-b border-[#E2D9C9] dark:bg-[#1A1F1C]/92 dark:border-[#2E3832] no-print">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
@@ -1775,7 +1806,7 @@ const buildLoanWhatsAppUrl = ({
                         type="button"
                         onClick={() => {
                           setUserMenuOpen(false);
-                          setSettingsOpen(true);
+                          openEditProfileModal();
                         }}
                         className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-[#F6F2EA] text-[#1D221F] cursor-pointer"
                       >
@@ -1935,7 +1966,7 @@ const buildLoanWhatsAppUrl = ({
 
       {/* Main Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-8 space-y-5">
-        <div className="flex flex-wrap items-center justify-end gap-2 px-3.5 py-2.5 rounded-2xl bg-[#FFFDF9] border border-[#E2D9C9] shadow-xs no-print">
+        <div className="flex flex-nowrap items-center justify-end gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-2 rounded-2xl bg-[#FFFDF9] border border-[#E2D9C9] shadow-xs no-print overflow-x-auto">
           {!isReadOnly && (
             <button
               type="button"
@@ -1943,7 +1974,7 @@ const buildLoanWhatsAppUrl = ({
                 if (!ensureShelfForBookFlow('scan')) return;
                 setScannerOpen(true);
               }}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] text-[#1D221F] text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] text-[#1D221F] text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer"
               title="Escanear código de barras / ISBN"
               aria-label="Escanear código de barras / ISBN"
             >
@@ -1960,7 +1991,7 @@ const buildLoanWhatsAppUrl = ({
                 setPrefillIsbn(undefined);
                 setBookFormOpen(true);
               }}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#B85C38] hover:bg-[#97482A] text-white text-xs font-semibold whitespace-nowrap shrink-0 shadow-xs transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-[#B85C38] hover:bg-[#97482A] text-white text-xs font-semibold whitespace-nowrap shrink-0 shadow-xs transition-colors cursor-pointer"
               aria-label="Novo livro"
             >
               <Plus className="w-4 h-4 shrink-0" />
@@ -1973,12 +2004,12 @@ const buildLoanWhatsAppUrl = ({
               setMenuOpen(false);
               setSettingsOpen(true);
             }}
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] text-[#1D221F] text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] text-[#1D221F] text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer"
             title="Configuração"
             aria-label="Configuração"
           >
             <Settings className="w-4 h-4 text-[#24473A] shrink-0" />
-            <span>Configuração</span>
+            <span>Config.</span>
           </button>
         </div>
         {isReadOnly && (
@@ -2867,6 +2898,95 @@ const buildLoanWhatsAppUrl = ({
           </>
         );
       })()}
+
+      {/* Editar Dados do Usuário */}
+      {editProfileOpen && currentUser && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 backdrop-blur-[2px] p-4 no-print"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-profile-title"
+          onClick={() => setEditProfileOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-[#E2D9C9] bg-[#FFFDF9] p-5 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#EFE9DE] pb-3">
+              <div>
+                <h3 id="edit-profile-title" className="font-display text-lg font-semibold text-[#1D221F]">
+                  Editar perfil
+                </h3>
+                <p className="text-xs text-[#4B534E]">
+                  Atualize seu nome, e-mail ou foto de perfil.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditProfileOpen(false)}
+                className="rounded-lg p-1.5 text-[#5A625C] hover:bg-[#EFE9DE] cursor-pointer"
+                aria-label="Fechar edição de perfil"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveProfile} className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-[#4A433B] mb-1">
+                  Nome
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editProfileName}
+                  onChange={(e) => setEditProfileName(e.target.value)}
+                  placeholder="Seu nome completo"
+                  className="w-full rounded-xl border border-[#D8CEBC] bg-white px-3 py-2 text-sm text-[#1D221F] focus:border-[#24473A] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#4A433B] mb-1">
+                  E-mail
+                </label>
+                <input
+                  type="email"
+                  value={editProfileEmail}
+                  onChange={(e) => setEditProfileEmail(e.target.value)}
+                  placeholder="seu@email.com"
+                  className="w-full rounded-xl border border-[#D8CEBC] bg-white px-3 py-2 text-sm text-[#1D221F] focus:border-[#24473A] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#4A433B] mb-1">
+                  URL da foto (opcional)
+                </label>
+                <input
+                  type="url"
+                  value={editProfilePhoto}
+                  onChange={(e) => setEditProfilePhoto(e.target.value)}
+                  placeholder="https://..."
+                  className="w-full rounded-xl border border-[#D8CEBC] bg-white px-3 py-2 text-sm text-[#1D221F] focus:border-[#24473A] focus:outline-none"
+                />
+              </div>
+              <div className="pt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditProfileOpen(false)}
+                  className="rounded-xl border border-[#D8CEBC] bg-white px-4 py-2 text-xs font-semibold text-[#4A433B] hover:bg-[#F5EFE6] cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-[#24473A] hover:bg-[#1C382E] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+                >
+                  Salvar
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Confirmação de Logout */}
       {logoutConfirmOpen && (

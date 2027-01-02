@@ -1,37 +1,31 @@
-import React, { useState } from 'react';
-import { ArrowRight } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { BookOpen, ChevronLeft, ChevronRight, Sparkles, UserPlus, LogIn, EyeOff, X } from 'lucide-react';
 
-interface OnboardingModalProps {
+export interface OnboardingModalProps {
   open: boolean;
   onStartRegister: () => void;
   onLoginExisting: () => void;
-  onSkip: (dontShowAgain?: boolean) => void;
+  onSkip: (dontShowAgain: boolean) => void;
 }
 
-interface OnboardingSlide {
-  title: string;
-  description: string;
-  badge: string;
-}
-
-const SLIDES: OnboardingSlide[] = [
+const SLIDES = [
   {
-    title: 'Sua biblioteca pessoal na palma da mão',
+    title: 'Organize seu acervo com precisão',
     description:
-      'Organize o seu acervo de livros, acompanhe as suas leituras, controle empréstimos e organize as suas estantes de forma simples e agradável.',
-    badge: 'Acervo',
+      'Cadastre livros por ISBN, escaneie códigos de barras e localize cada exemplar por estante, prateleira e posição.',
+    badge: 'Catálogo & Estantes',
   },
   {
-    title: 'Escaneie o ISBN e localize em segundos',
+    title: 'Controle empréstimos e etiquetas',
     description:
-      'Use a câmara ou o leitor USB para catalogar novos exemplares, imprimir etiquetas e saber exatamente em qual estante e nível cada obra está.',
-    badge: 'ISBN',
+      'Acompanhe quem pegou cada livro, prazos de devolução, lembretes via WhatsApp e gere etiquetas prontas para impressão.',
+    badge: 'Empréstimos & Etiquetas',
   },
   {
-    title: 'Partilhe estantes com a sua comunidade',
+    title: 'Modo claro, escuro e uso offline',
     description:
-      'Defina proprietários por estante, sincronize na nuvem e permita que visitantes consultem os acervos marcados como partilhados.',
-    badge: 'Partilha',
+      'Trabalhe com rapidez no navegador ou no celular, com persistência local e sincronização quando conectado.',
+    badge: 'PWA & Aparência',
   },
 ];
 
@@ -41,153 +35,168 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   onLoginExisting,
   onSkip,
 }) => {
-  const [slideIndex, setSlideIndex] = useState(0);
+  const [step, setStep] = useState(0);
   const [dontShowAgain, setDontShowAgain] = useState(false);
+  const [dragOffset, setDragOffset] = useState(0);
+  const pointerStartX = useRef<number | null>(null);
+  const isDragging = useRef(false);
 
   if (!open) return null;
 
-  const currentSlide = SLIDES[slideIndex] || SLIDES[0];
-  const logoSrc = `${(import.meta.env.BASE_URL || '/estante-livros-PIBJI/').replace(/\/?$/, '/')}logo_app.png`;
+  const goPrev = () => setStep((s) => (s > 0 ? s - 1 : SLIDES.length - 1));
+  const goNext = () => setStep((s) => (s < SLIDES.length - 1 ? s + 1 : 0));
 
-  const handlePrimaryAction = () => {
-    if (slideIndex < SLIDES.length - 1) {
-      setSlideIndex((prev) => prev + 1);
-      return;
-    }
-    onStartRegister();
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    pointerStartX.current = e.clientX;
+    isDragging.current = true;
+    setDragOffset(0);
   };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDragging.current || pointerStartX.current === null) return;
+    const dx = e.clientX - pointerStartX.current;
+    setDragOffset(Math.max(-120, Math.min(120, dx)));
+  };
+
+  const finishDrag = () => {
+    if (!isDragging.current) return;
+    isDragging.current = false;
+    if (dragOffset <= -48) {
+      goNext();
+    } else if (dragOffset >= 48) {
+      goPrev();
+    }
+    setDragOffset(0);
+    pointerStartX.current = null;
+  };
+
+  const current = SLIDES[step];
 
   return (
     <div
-      className="fixed inset-0 z-[98] flex items-center justify-center bg-[#FAF7F2] sm:bg-[#1D221F]/60 sm:backdrop-blur-[2px] p-0 sm:p-4 no-print overflow-y-auto"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-[2px] p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="onboarding-title"
     >
-      <div className="relative w-full min-h-screen sm:min-h-0 sm:max-w-[430px] sm:rounded-[28px] sm:border sm:border-[#E2D9C9] sm:shadow-2xl bg-[#FAF7F2] flex flex-col justify-between px-6 py-6 sm:px-7 sm:py-7 overflow-hidden">
-        {/* Topo: Pular */}
-        <div className="flex items-center justify-end">
+      <div className="w-full max-w-lg rounded-3xl border border-[#D8CEBC] bg-[#FAF6F1] p-5 sm:p-6 text-[#1D221F] shadow-2xl space-y-5 select-none">
+        <div className="flex items-center justify-between">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#24473A]/10 px-3 py-1 text-xs font-semibold text-[#24473A]">
+            <Sparkles className="h-3.5 w-3.5" />
+            {current.badge}
+          </span>
           <button
             type="button"
             onClick={() => onSkip(dontShowAgain)}
-            className="text-sm font-medium text-[#4B534E] hover:text-[#142B28] px-2 py-1 rounded-lg transition-colors cursor-pointer"
+            className="rounded-xl p-1.5 text-[#5A625C] hover:bg-[#EDE5D8] cursor-pointer"
+            aria-label="Fechar boas-vindas"
           >
-            Pular
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Marca + Ilustração central */}
-        <div className="flex flex-col items-center text-center my-2 space-y-5">
-          <div className="flex flex-col items-center gap-1.5">
-            <img
-              src={logoSrc}
-              alt="Logo Ex Libris"
-              className="w-14 h-14 rounded-2xl object-cover border border-[#E2D9C9] bg-[#24473A] shadow-xs"
-            />
-            <h1 className="m3-title-lg font-bold text-[#142B28] tracking-tight">
-              Ex Libris
-            </h1>
-            <p className="text-xs text-[#6B726C]">Seu acervo pessoal</p>
+        {/* Área arrastável horizontalmente (esquerda / direita) */}
+        <div
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={finishDrag}
+          onPointerCancel={finishDrag}
+          style={{
+            transform: `translateX(${dragOffset}px)`,
+            transition: isDragging.current ? 'none' : 'transform 220ms ease-out',
+            touchAction: 'pan-y',
+          }}
+          className="rounded-2xl border border-[#E2D9C9] bg-white p-5 space-y-2.5 cursor-grab active:cursor-grabbing"
+        >
+          <div className="flex items-center gap-2 text-[#B85C38]">
+            <BookOpen className="h-5 w-5" />
+            <span className="text-[11px] font-mono uppercase tracking-wider text-[#767E78]">
+              Arraste para o lado · {step + 1}/{SLIDES.length}
+            </span>
           </div>
+          <h2 id="onboarding-title" className="font-display text-xl sm:text-2xl font-semibold text-[#1E3A2F]">
+            {current.title}
+          </h2>
+          <p className="text-sm text-[#4B534E] leading-relaxed">
+            {current.description}
+          </p>
+        </div>
 
-          <div className="w-full max-w-[300px] rounded-3xl bg-[#F5EFE6]/80 border border-[#EAE1D3] p-4">
-            <svg
-              viewBox="0 0 300 180"
-              className="w-full h-auto"
-              role="img"
-              aria-label="Ilustração de leitura numa estante acolhedora"
-            >
-              <ellipse cx="150" cy="162" rx="122" ry="12" fill="#ECE2D4" />
-              <rect x="92" y="22" width="108" height="122" rx="6" fill="#E9DEC9" stroke="#CBB79B" strokeWidth="1.5" />
-              <line x1="92" y1="54" x2="200" y2="54" stroke="#CBB79B" strokeWidth="2.5" />
-              <line x1="92" y1="88" x2="200" y2="88" stroke="#CBB79B" strokeWidth="2.5" />
-              <line x1="92" y1="120" x2="200" y2="120" stroke="#CBB79B" strokeWidth="2.5" />
-              <rect x="102" y="30" width="11" height="22" rx="2" fill="#C05A2C" />
-              <rect x="115" y="33" width="10" height="19" rx="2" fill="#3B6E5C" />
-              <rect x="127" y="28" width="13" height="24" rx="2" fill="#D4A373" />
-              <rect x="155" y="32" width="12" height="20" rx="2" fill="#6D4C3D" />
-              <rect x="170" y="29" width="14" height="23" rx="2" fill="#8FA99B" />
-              <rect x="104" y="64" width="14" height="22" rx="2" fill="#7D9B8A" />
-              <rect x="120" y="67" width="11" height="19" rx="2" fill="#C97A57" />
-              <rect x="150" y="63" width="15" height="23" rx="2" fill="#B68B65" />
-              <line x1="72" y1="68" x2="72" y2="144" stroke="#9B866B" strokeWidth="3" />
-              <path d="M54 70 L90 70 L82 48 L62 48 Z" fill="#E5C89B" />
-              <path d="M36 116 Q36 96 58 96 L84 96 Q102 96 102 116 L102 144 L36 144 Z" fill="#DFBE99" />
-              <rect x="34" y="138" width="72" height="10" rx="4" fill="#C7A178" />
-              <path d="M22 146 L34 146 L37 160 L19 160 Z" fill="#C05A2C" />
-              <path d="M28 146 Q18 126 24 114 Q32 128 28 146 Z" fill="#5F8D77" />
-              <path d="M28 146 Q38 124 38 110 Q24 124 28 146 Z" fill="#46735E" />
-              <path d="M168 104 Q168 86 192 86 L236 86 Q254 86 254 104 L254 144 L168 144 Z" fill="#7EA695" />
-              <circle cx="204" cy="76" r="12" fill="#E9B89B" />
-              <path d="M192 74 Q203 58 218 72 Q212 75 192 74 Z" fill="#3D2B24" />
-              <path d="M185 114 Q204 92 224 114 L228 144 L182 144 Z" fill="#C6653A" />
-              <path d="M126 154 Q138 148 150 154 Q162 148 174 154 L174 161 Q162 156 150 161 Q138 156 126 161 Z" fill="#FFFDF9" stroke="#CBB79B" strokeWidth="1.2" />
-              <rect x="212" y="28" width="58" height="22" rx="10" fill="#FFFDF9" stroke="#E2D9C9" />
-              <line x1="222" y1="36" x2="258" y2="36" stroke="#C05A2C" strokeWidth="2.5" strokeLinecap="round" />
-              <line x1="222" y1="43" x2="246" y2="43" stroke="#CBB79B" strokeWidth="2.5" strokeLinecap="round" />
-            </svg>
-          </div>
+        {/* Indicadores e setas */}
+        <div className="flex items-center justify-between">
+          <button
+            type="button"
+            onClick={goPrev}
+            className="inline-flex items-center gap-1 rounded-xl border border-[#D8CEBC] bg-white px-3 py-1.5 text-xs font-semibold text-[#1D221F] hover:bg-[#F5EFE6] cursor-pointer"
+            aria-label="Tela anterior"
+          >
+            <ChevronLeft className="h-4 w-4" />
+            Anterior
+          </button>
 
-          <div className="space-y-2.5 max-w-[330px]">
-            <h2
-              id="onboarding-title"
-              className="m3-title-lg font-bold text-[#111512] tracking-tight"
-            >
-              {currentSlide.title}
-            </h2>
-            <p className="m3-body-md text-[#4B534E] leading-relaxed">
-              {currentSlide.description}
-            </p>
-          </div>
-
-          <div className="flex items-center justify-center gap-2 pt-1" role="tablist" aria-label="Etapas de apresentação">
+          <div className="flex items-center gap-1.5">
             {SLIDES.map((s, idx) => (
               <button
-                key={s.badge}
+                key={s.title}
                 type="button"
-                onClick={() => setSlideIndex(idx)}
-                aria-label={`Etapa ${idx + 1}: ${s.badge}`}
+                onClick={() => setStep(idx)}
+                aria-label={`Ir para tela ${idx + 1}`}
                 className={`h-2 rounded-full transition-all cursor-pointer ${
-                  idx === slideIndex
-                    ? 'w-6 bg-[#C05A2C]'
-                    : 'w-2 bg-[#DED5C7] hover:bg-[#C9BCAE]'
+                  idx === step ? 'w-6 bg-[#24473A]' : 'w-2 bg-[#CFC4B0]'
                 }`}
               />
             ))}
           </div>
+
+          <button
+            type="button"
+            onClick={goNext}
+            className="inline-flex items-center gap-1 rounded-xl border border-[#D8CEBC] bg-white px-3 py-1.5 text-xs font-semibold text-[#1D221F] hover:bg-[#F5EFE6] cursor-pointer"
+            aria-label="Próxima tela"
+          >
+            Próxima
+            <ChevronRight className="h-4 w-4" />
+          </button>
         </div>
 
-        {/* Rodapé: Não mostrar novamente + CTA principal + Entrar */}
-        <div className="space-y-3.5 pt-3">
-          <label className="flex items-center justify-center gap-2 text-xs text-[#4B534E] cursor-pointer select-none">
+        {/* Ações */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={onStartRegister}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#24473A] hover:bg-[#1C382E] px-4 py-2.5 text-xs font-semibold text-white cursor-pointer"
+          >
+            <UserPlus className="h-4 w-4" />
+            Criar conta
+          </button>
+          <button
+            type="button"
+            onClick={onLoginExisting}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F5EFE6] px-4 py-2.5 text-xs font-semibold text-[#1D221F] cursor-pointer"
+          >
+            <LogIn className="h-4 w-4" />
+            Entrar
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#E5DCCB] text-xs">
+          <label className="inline-flex items-center gap-2 text-[#5A625C] cursor-pointer">
             <input
               type="checkbox"
               checked={dontShowAgain}
               onChange={(e) => setDontShowAgain(e.target.checked)}
-              className="h-4 w-4 rounded border-[#D8CEBC] accent-[#C05A2C]"
+              className="rounded border-[#CFC4B0] accent-[#24473A]"
             />
-            <span>Não mostrar essa tela novamente</span>
+            Não mostrar novamente
           </label>
-
           <button
             type="button"
-            onClick={handlePrimaryAction}
-            className="w-full py-3.5 px-5 rounded-full bg-[#C05A2C] hover:bg-[#A64A21] text-white m3-label-lg inline-flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
+            onClick={() => onSkip(dontShowAgain)}
+            className="inline-flex items-center gap-1.5 font-semibold text-[#4B534E] hover:text-[#1D221F] cursor-pointer"
           >
-            <span>{slideIndex < SLIDES.length - 1 ? 'Próximo' : 'Começar agora'}</span>
-            <ArrowRight className="w-4 h-4" />
+            <EyeOff className="h-3.5 w-3.5" />
+            Continuar como visitante
           </button>
-
-          <div className="text-center text-sm text-[#4B534E]">
-            <span>Já tenho uma conta · </span>
-            <button
-              type="button"
-              onClick={onLoginExisting}
-              className="font-semibold text-[#C05A2C] hover:underline cursor-pointer"
-            >
-              Entrar
-            </button>
-          </div>
         </div>
       </div>
     </div>
