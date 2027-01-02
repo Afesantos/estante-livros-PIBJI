@@ -188,6 +188,7 @@ export function App() {
               ? 'admin'
               : registered.role,
         };
+        explicitLogoutRef.current = false;
         saveStoredUser(normalizedUser);
         setCurrentUser(normalizedUser);
         setAuthModalOpen(false);
