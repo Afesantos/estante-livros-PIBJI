@@ -563,6 +563,33 @@ const buildLoanWhatsAppUrl = ({
     setEditProfileOpen(true);
   };
 
+  const handleProfilePhotoFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      showToast('Selecione uma imagem válida (JPG, PNG ou WebP).', 'err');
+      e.target.value = '';
+      return;
+    }
+    if (file.size > 1.5 * 1024 * 1024) {
+      showToast('A imagem deve ter no máximo 1,5 MB.', 'err');
+      e.target.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setEditProfilePhoto(reader.result);
+        showToast('Foto carregada para pré-visualização.');
+      }
+    };
+    reader.onerror = () => {
+      showToast('Não foi possível ler a imagem selecionada.', 'err');
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentUser) return;
@@ -2956,15 +2983,49 @@ const buildLoanWhatsAppUrl = ({
                   className="w-full rounded-xl border border-[#D8CEBC] bg-white px-3 py-2 text-sm text-[#1D221F] focus:border-[#24473A] focus:outline-none"
                 />
               </div>
-              <div>
+              <div className="space-y-2">
                 <label className="block text-xs font-semibold text-[#4A433B] mb-1">
-                  URL da foto (opcional)
+                  Foto de perfil (arquivo local ou URL)
                 </label>
+                <div className="flex items-center gap-3">
+                  {editProfilePhoto ? (
+                    <img
+                      src={editProfilePhoto}
+                      alt="Pré-visualização do perfil"
+                      className="h-12 w-12 rounded-full object-cover border border-[#D8CEBC] shrink-0"
+                    />
+                  ) : (
+                    <div className="h-12 w-12 rounded-full bg-[#24473A]/10 text-[#24473A] flex items-center justify-center shrink-0">
+                      <User className="h-5 w-5" />
+                    </div>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
+                    <label className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F5EFE6] px-3 py-1.5 text-xs font-semibold text-[#1D221F] cursor-pointer">
+                      <Upload className="h-3.5 w-3.5 text-[#24473A]" />
+                      Enviar foto
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleProfilePhotoFile}
+                        className="hidden"
+                      />
+                    </label>
+                    {editProfilePhoto && (
+                      <button
+                        type="button"
+                        onClick={() => setEditProfilePhoto('')}
+                        className="rounded-xl border border-[#E5B8B4] bg-[#FDF5F4] hover:bg-[#F5DCDA] px-2.5 py-1.5 text-xs font-semibold text-[#9A2E26] cursor-pointer"
+                      >
+                        Remover
+                      </button>
+                    )}
+                  </div>
+                </div>
                 <input
-                  type="url"
-                  value={editProfilePhoto}
+                  type="text"
+                  value={editProfilePhoto.startsWith('data:') ? '' : editProfilePhoto}
                   onChange={(e) => setEditProfilePhoto(e.target.value)}
-                  placeholder="https://..."
+                  placeholder="Ou cole a URL da imagem (https://...)"
                   className="w-full rounded-xl border border-[#D8CEBC] bg-white px-3 py-2 text-sm text-[#1D221F] focus:border-[#24473A] focus:outline-none"
                 />
               </div>
