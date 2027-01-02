@@ -570,17 +570,10 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({
                     Entre em contato se tiver dúvidas sobre como usar o app.
                   </p>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="flex">
                   <a
                     href={supportMailto}
-                    className="inline-flex items-center justify-center gap-2 rounded-full bg-[#B4532A] hover:bg-[#994320] text-white text-xs font-semibold py-2.5 px-4 transition-colors"
-                  >
-                    <MessageCircle className="w-4 h-4" />
-                    Falar com o Suporte
-                  </a>
-                  <a
-                    href={supportMailto}
-                    className="inline-flex items-center justify-center gap-2 rounded-full bg-[#FFFDF9] hover:bg-[#F5EFE6] border border-[#D7C4B2] text-[#B4532A] text-xs font-semibold py-2.5 px-4 transition-colors"
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#B4532A] hover:bg-[#994320] text-white text-xs font-semibold py-2.5 px-4 transition-colors"
                   >
                     <Mail className="w-4 h-4" />
                     Enviar E-mail
