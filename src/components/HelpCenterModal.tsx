@@ -255,6 +255,9 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({
     else if (topicId === 'conta-sincronizacao' || topicId === 'organizacao') onOpenSettings?.();
   };
 
+  const supportWhatsappUrl = `https://wa.me/5511934025514?text=${encodeURIComponent(
+    'Olá! Preciso de ajuda com o aplicativo Ex Libris.'
+  )}`;
   const supportMailto = `mailto:${encodeURIComponent(adminEmail)}?subject=${encodeURIComponent(
     'Suporte — Central de Ajuda Ex Libris'
   )}`;
@@ -570,10 +573,19 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({
                     Entre em contato se tiver dúvidas sobre como usar o app.
                   </p>
                 </div>
-                <div className="flex">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <a
+                    href={supportWhatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-2 rounded-full bg-[#25D366] hover:bg-[#1EBD5A] text-white text-xs font-semibold py-2.5 px-4 transition-colors"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    Conversar via WhatsApp
+                  </a>
                   <a
                     href={supportMailto}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#B4532A] hover:bg-[#994320] text-white text-xs font-semibold py-2.5 px-4 transition-colors"
+                    className="inline-flex items-center justify-center gap-2 rounded-full bg-[#B4532A] hover:bg-[#994320] text-white text-xs font-semibold py-2.5 px-4 transition-colors"
                   >
                     <Mail className="w-4 h-4" />
                     Enviar E-mail
