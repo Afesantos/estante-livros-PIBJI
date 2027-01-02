@@ -27,6 +27,7 @@ import {
   WifiOff,
   HardDrive,
   X,
+  Pencil,
 } from 'lucide-react';
 import {
   ActiveTab,
@@ -156,6 +157,8 @@ export function App() {
 
   // Header menu & toast
   const [menuOpen, setMenuOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [adminStatusModalOpen, setAdminStatusModalOpen] = useState(false);
   const [brokenAvatarUrls, setBrokenAvatarUrls] = useState<string[]>([]);
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -1722,51 +1725,80 @@ const buildLoanWhatsAppUrl = ({
             })}
           </nav>
 
-          {/* Primary Actions */}
+          {/* User Profile Menu (moved to header) */}
           <div className="flex items-center gap-1 sm:gap-1.5 lg:gap-2 shrink-0">
-            {!isReadOnly && (
-              <button
-                type="button"
-                onClick={() => {
-                    if (!ensureShelfForBookFlow('scan')) return;
-                    setScannerOpen(true);
+            {currentUser && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setUserMenuOpen((v) => !v);
                   }}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 sm:px-2.5 lg:px-3 sm:py-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] text-[#1D221F] text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer"
-              title="Escanear código de barras / ISBN"
-              aria-label="Escanear código de barras / ISBN"
-            >
-              <ScanBarcode className="w-4 h-4 text-[#B85C38] shrink-0" />
-              <span className="hidden sm:inline">Escanear</span>
-              <span className="hidden lg:inline">ISBN</span>
-            </button>
-            )}
-            {!isReadOnly && (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingBook(null);
-                  setPrefillLookup(null);
-                  setPrefillIsbn(undefined);
-                  setBookFormOpen(true);
-                }}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 sm:px-3 lg:px-3.5 sm:py-2 rounded-xl bg-[#B85C38] hover:bg-[#97482A] text-white text-xs font-semibold whitespace-nowrap shrink-0 shadow-xs transition-colors cursor-pointer"
-                aria-label="Novo livro"
-              >
-                <Plus className="w-4 h-4 shrink-0" />
-                <span className="hidden sm:inline">Novo livro</span>
-              </button>
-            )}
+                  className="flex items-center gap-2 px-2 py-1 rounded-xl hover:bg-[#EFE9DE] dark:hover:bg-[#2A322E] transition-colors cursor-pointer min-w-0"
+                  title="Opções da conta"
+                  aria-label="Abrir menu do usuário"
+                  aria-expanded={userMenuOpen}
+                >
+                  {currentUser.photoUrl ? (
+                    <img
+                      src={currentUser.photoUrl}
+                      alt={currentUser.name}
+                      className="w-8 h-8 rounded-full object-cover border border-[#D8CEBC] shrink-0"
+                    />
+                  ) : (
+                    <div className="w-8 h-8 rounded-full bg-[#24473A]/10 text-[#24473A] flex items-center justify-center shrink-0">
+                      {currentUser.isAnonymous ? (
+                        <Eye className="w-4 h-4 text-[#7D5211]" />
+                      ) : (
+                        <User className="w-4 h-4" />
+                      )}
+                    </div>
+                  )}
+                  <div className="hidden sm:block text-left leading-tight min-w-0 max-w-[160px] lg:max-w-[200px]">
+                    <p className="text-xs font-semibold text-[#1D221F] truncate">
+                      {currentUser.isAnonymous ? 'Visitante Anônimo' : currentUser.name}
+                    </p>
+                    <p className="text-[10px] text-[#767E78] truncate">
+                      {currentUser.isAnonymous
+                        ? 'Somente leitura'
+                        : currentUser.email || (currentUser.provider === 'google' ? 'Conta Google' : 'Usuário cadastrado')}
+                    </p>
+                  </div>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => { setMenuOpen(false); setSettingsOpen(true); }}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 sm:px-2.5 lg:px-3 sm:py-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] text-[#1D221F] text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer"
-              title="Configuração"
-              aria-label="Configuração"
-            >
-              <Settings className="w-4 h-4 text-[#24473A] shrink-0" />
-              <span className="hidden lg:inline">Configuração</span>
-            </button>
+                {userMenuOpen && (
+                  <>
+                    <div className="fixed inset-0 z-10" onClick={() => setUserMenuOpen(false)} />
+                    <div className="absolute right-0 mt-2 w-48 rounded-xl bg-[#FFFDF9] border border-[#E2D9C9] shadow-xl py-1.5 z-20 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUserMenuOpen(false);
+                          setSettingsOpen(true);
+                        }}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-[#F6F2EA] text-[#1D221F] cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5 text-[#24473A]" />
+                        Editar
+                      </button>
+                      <div className="my-1 border-t border-[#EFE9DE]" />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUserMenuOpen(false);
+                          setLogoutConfirmOpen(true);
+                        }}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-[#FBE9E7] text-[#9A2E26] font-medium cursor-pointer"
+                      >
+                        <LogOut className="w-3.5 h-3.5" />
+                        Logout
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
 
             {/* Backup Menu */}
             <div className="relative">
@@ -1843,7 +1875,10 @@ const buildLoanWhatsAppUrl = ({
                         <div className="my-1 border-t border-[#EFE9DE]" />
                         <button
                           type="button"
-                          onClick={handleLogout}
+                          onClick={() => {
+                            setMenuOpen(false);
+                            setLogoutConfirmOpen(true);
+                          }}
                           className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-[#FBE9E7] text-[#9A2E26] font-medium cursor-pointer"
                         >
                           <LogOut className="w-3.5 h-3.5" />
@@ -1900,47 +1935,52 @@ const buildLoanWhatsAppUrl = ({
 
       {/* Main Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-8 space-y-5">
-        {currentUser && (
-          <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-2xl bg-[#FFFDF9] border border-[#E2D9C9] shadow-xs no-print">
-            <div className="flex items-center gap-2.5 min-w-0">
-              {currentUser.photoUrl ? (
-                <img
-                  src={currentUser.photoUrl}
-                  alt={currentUser.name}
-                  className="w-8 h-8 rounded-full object-cover border border-[#D8CEBC] shrink-0"
-                />
-              ) : (
-                <div className="w-8 h-8 rounded-full bg-[#24473A]/10 text-[#24473A] flex items-center justify-center shrink-0">
-                  {currentUser.isAnonymous ? (
-                    <Eye className="w-4 h-4 text-[#7D5211]" />
-                  ) : (
-                    <User className="w-4 h-4" />
-                  )}
-                </div>
-              )}
-              <div className="min-w-0 leading-tight">
-                <p className="text-xs font-semibold text-[#1D221F] truncate">
-                  {currentUser.isAnonymous ? 'Visitante Anônimo' : currentUser.name}
-                </p>
-                <p className="text-[11px] text-[#767E78] truncate">
-                  {currentUser.isAnonymous
-                    ? 'Modo somente leitura (estantes compartilhadas)'
-                    : currentUser.email || (currentUser.provider === 'google' ? 'Conta Google' : 'Usuário cadastrado')}
-                </p>
-              </div>
-            </div>
-
+        <div className="flex flex-wrap items-center justify-end gap-2 px-3.5 py-2.5 rounded-2xl bg-[#FFFDF9] border border-[#E2D9C9] shadow-xs no-print">
+          {!isReadOnly && (
             <button
               type="button"
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#E5B8B4] bg-[#FDF5F4] hover:bg-[#F5DCDA] text-[#9A2E26] text-xs font-semibold transition-colors cursor-pointer shrink-0"
-              title="Encerrar sessão e voltar para o login"
+              onClick={() => {
+                if (!ensureShelfForBookFlow('scan')) return;
+                setScannerOpen(true);
+              }}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] text-[#1D221F] text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+              title="Escanear código de barras / ISBN"
+              aria-label="Escanear código de barras / ISBN"
             >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Sair</span>
+              <ScanBarcode className="w-4 h-4 text-[#B85C38] shrink-0" />
+              <span>Escanear ISBN</span>
             </button>
-          </div>
-        )}
+          )}
+          {!isReadOnly && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingBook(null);
+                setPrefillLookup(null);
+                setPrefillIsbn(undefined);
+                setBookFormOpen(true);
+              }}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#B85C38] hover:bg-[#97482A] text-white text-xs font-semibold whitespace-nowrap shrink-0 shadow-xs transition-colors cursor-pointer"
+              aria-label="Novo livro"
+            >
+              <Plus className="w-4 h-4 shrink-0" />
+              <span>Novo livro</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setMenuOpen(false);
+              setSettingsOpen(true);
+            }}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#D8CEBC] bg-white hover:bg-[#F6F2EA] text-[#1D221F] text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+            title="Configuração"
+            aria-label="Configuração"
+          >
+            <Settings className="w-4 h-4 text-[#24473A] shrink-0" />
+            <span>Configuração</span>
+          </button>
+        </div>
         {isReadOnly && (
           <SharedShelvesBanner
             summary={{
@@ -2827,6 +2867,51 @@ const buildLoanWhatsAppUrl = ({
           </>
         );
       })()}
+
+      {/* Confirmação de Logout */}
+      {logoutConfirmOpen && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 backdrop-blur-[2px] p-4 no-print"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="logout-confirm-title"
+          onClick={() => setLogoutConfirmOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border border-[#E2D9C9] bg-[#FFFDF9] p-5 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1">
+              <h3 id="logout-confirm-title" className="font-display text-lg font-semibold text-[#1D221F]">
+                Confirmar logout
+              </h3>
+              <p className="text-xs text-[#4B534E]">
+                Tem certeza que deseja encerrar sua sessão e voltar para a tela de login?
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setLogoutConfirmOpen(false)}
+                className="rounded-xl border border-[#D8CEBC] bg-white px-4 py-2 text-xs font-semibold text-[#4A433B] hover:bg-[#F5EFE6] cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLogoutConfirmOpen(false);
+                  void handleLogout();
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#9A2E26] hover:bg-[#7D241E] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                Sair
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Toast Notification */}
       {toast && (
