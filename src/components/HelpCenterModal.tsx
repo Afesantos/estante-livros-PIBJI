@@ -49,20 +49,34 @@ const HELP_TOPICS: HelpTopic[] = [
     subtitle: 'Aprenda a usar o app',
     icon: BookOpen,
     steps: [
-      'Entre com a sua conta no Firebase Auth (ou utilize o modo visitante apenas para consulta de estantes partilhadas).',
-      'Navegue entre Catálogo, Estantes, Empréstimos e Etiquetas na barra superior ou inferior.',
-      'Utilize o botão "Novo livro" para registar obras manualmente ou "Escanear ISBN" para preenchimento automático.',
+      'Entre com a sua conta para acessar e manter suas estantes sempre salvas, ou use o modo visitante para apenas consultar estantes compartilhadas.',
+      'Sua sessão permanece conectada mesmo ao atualizar ou fechar a tela — ela só é encerrada quando você toca em "Sair".',
+      'Navegue facilmente entre Catálogo, Estantes, Empréstimos e Etiquetas pela barra superior ou inferior.',
+      'Use o botão "Novo livro" para cadastrar manualmente ou "Escanear ISBN" para preencher os dados automaticamente.',
     ],
   },
   {
     id: 'minha-estante',
     title: 'Minha Estante',
-    subtitle: 'Organizar e catalogar',
+    subtitle: 'Organizar, editar e excluir',
     icon: Library,
     steps: [
-      'Aceda ao separador Estantes para criar estantes, definir níveis e reorganizar posições por título ou autor.',
-      'Abra qualquer livro para alterar o estado de leitura, localizar na estante ou imprimir etiquetas.',
-      'A propriedade das estantes sincroniza com o Firestore por UID ou e-mail da conta.',
+      'Na aba Estantes, crie novas estantes definindo nome, código, cômodo e quantidade de níveis/prateleiras.',
+      'Em "Minhas Estantes", você pode editar os dados de qualquer estante sua diretamente pelo botão de edição.',
+      'Para excluir uma estante, primeiro remova ou transfira todos os livros dela — apenas estantes vazias podem ser excluídas.',
+      'Reorganize as posições dos livros por título ou autor e abra qualquer obra para atualizar o status de leitura ou imprimir etiquetas.',
+    ],
+  },
+  {
+    id: 'catalogo',
+    title: 'Catálogo e Busca',
+    subtitle: 'Capas, lista, tabela e dono',
+    icon: BookOpen,
+    steps: [
+      'Alterne a visualização do catálogo entre Capas, Lista e Tabela conforme sua preferência.',
+      'Em todos os modos de exibição você consegue ver quem é o proprietário de cada livro.',
+      'Use a barra de busca para pesquisar por título, autor, ISBN ou nome do proprietário.',
+      'No celular, o salvamento de livros (inclusive com foto de capa) está mais leve e fluido, sem travar a tela.',
     ],
   },
   {
@@ -71,20 +85,19 @@ const HELP_TOPICS: HelpTopic[] = [
     subtitle: 'Controle de prazos e amigos',
     icon: HandHeart,
     steps: [
-      'No separador Empréstimos, registe quem retirou o livro, a data de saída e a data prevista de devolução.',
-      'Use as ações rápidas para prorrogar o prazo em dias ou confirmar a devolução.',
-      'Os livros emprestados ficam sinalizados no catálogo e no mapa visual.',
+      'Na aba Empréstimos, registre quem retirou o livro, a data de saída e a data prevista de devolução.',
+      'Use as ações rápidas para prorrogar o prazo em dias ou confirmar a devolução quando o livro voltar.',
+      'Os livros emprestados ficam sinalizados tanto no catálogo quanto no mapa visual da estante.',
     ],
   },
   {
     id: 'organizacao',
-    title: 'Organização',
-    subtitle: 'Estantes compartilhadas',
+    title: 'Estantes Compartilhadas',
+    subtitle: 'Visualização com outras pessoas',
     icon: Users,
     steps: [
-      'Nas Configurações, marque as estantes que pretende disponibilizar para visualização partilhada.',
-      'A administração pode transferir a titularidade de uma estante para outro membro registado.',
-      'Visitantes anónimos visualizam apenas os acervos marcados como partilhados.',
+      'Nas Configurações, escolha quais estantes você deseja disponibilizar para visualização compartilhada.',
+      'Visitantes no modo anônimo conseguem apenas consultar os acervos marcados como compartilhados, sem alterar dados.',
     ],
   },
   {
@@ -93,20 +106,20 @@ const HELP_TOPICS: HelpTopic[] = [
     subtitle: 'Escaneamento e ISBN',
     icon: ScanBarcode,
     steps: [
-      'Aponte a câmara para o código ISBN-10/ISBN-13 ou ligue um leitor USB HID para leitura automática.',
-      'Se o exemplar já existir no acervo, pode adicionar nova cópia ou localizar na estante.',
-      'Caso não seja encontrado online, preencha os campos restantes manualmente.',
+      'Aponte a câmera para o código de barras do livro (ISBN-10/ISBN-13) ou utilize um leitor USB para leitura rápida.',
+      'Se o exemplar já existir no acervo, você pode acrescentar uma nova cópia ou localizá-lo imediatamente na estante.',
+      'Caso o livro não seja encontrado automaticamente, basta completar as informações manualmente.',
     ],
   },
   {
     id: 'conta-sincronizacao',
-    title: 'Conta & Sincronização',
-    subtitle: 'Backup e configurações',
+    title: 'Conta e Seus Dados',
+    subtitle: 'Acesso em qualquer aparelho',
     icon: Settings,
     steps: [
-      'Exporte cópias de segurança em JSON ou SQLite através do menu superior.',
-      'A sessão do administrador deve estar autenticada no Firebase Auth para gravar alterações na nuvem.',
-      'Se o prompt de instalação não surgir no Android, utilize o menu do Chrome para instalar a PWA.',
+      'Ao entrar com a mesma conta no computador e no celular, suas estantes, livros e empréstimos ficam disponíveis nos dois aparelhos.',
+      'Você também pode salvar uma cópia de segurança dos seus dados pelo menu de opções no topo da tela.',
+      'No celular, é possível instalar o app na tela inicial pelo menu do navegador para abrir com mais praticidade.',
     ],
   },
 ];
@@ -114,30 +127,51 @@ const HELP_TOPICS: HelpTopic[] = [
 const FAQ_ITEMS: FaqItem[] = [
   {
     id: 'faq-1',
-    question: 'Como criar uma estante compartilhada na organização?',
+    question: 'Meus livros aparecem tanto no celular quanto no computador?',
     answer:
-      'Abra Configuração no topo da aplicação, localize a estante pretendida na secção de partilha e ative a opção para a tornar visível às estantes partilhadas.',
-    category: 'Organização',
+      'Sim! Basta entrar com a mesma conta nos dois aparelhos. Suas estantes, livros e empréstimos são mantidos em sincronia automaticamente.',
+    category: 'Conta e Seus Dados',
   },
   {
     id: 'faq-2',
-    question: 'Como adicionar livros pelo código de barras / ISBN?',
+    question: 'Por que continuo conectado ao atualizar a página?',
     answer:
-      'Clique em "Escanear ISBN" (ou use o leitor USB) para ler o código da contracapa. O sistema tenta preencher título, autor e capa automaticamente antes de guardar.',
-    category: 'Leitor de Código de Barras',
+      'Para sua comodidade, o app mantém sua conta conectada mesmo após recarregar a tela. Quando quiser trocar de conta ou encerrar o acesso, toque em "Sair" no menu.',
+    category: 'Primeiros Passos',
   },
   {
     id: 'faq-3',
-    question: 'Posso exportar meu acervo em planilha (Excel/CSV)?',
+    question: 'Como editar ou excluir uma estante?',
     answer:
-      'Atualmente a exportação nativa no menu de backup gera JSON e SQLite (.sqlite). Pode converter o JSON ou importar os dados numa folha de cálculo para análise externa.',
-    category: 'Conta & Sincronização',
+      'Acesse a aba Estantes > Minhas Estantes e toque no botão de editar para alterar nome, código, cômodo ou número de níveis. A exclusão fica disponível somente quando a estante estiver vazia.',
+    category: 'Minha Estante',
   },
   {
     id: 'faq-4',
+    question: 'Como saber de quem é um livro no catálogo?',
+    answer:
+      'O nome do proprietário aparece nos cartões em modo Capas, Lista e Tabela. Você também pode digitar o nome da pessoa na busca do catálogo para filtrar os livros dela.',
+    category: 'Catálogo e Busca',
+  },
+  {
+    id: 'faq-5',
+    question: 'Como criar uma estante compartilhada?',
+    answer:
+      'Abra Configurações no topo da aplicação, localize a estante desejada na seção de compartilhamento e ative a opção para torná-la visível para outras pessoas.',
+    category: 'Estantes Compartilhadas',
+  },
+  {
+    id: 'faq-6',
+    question: 'Como adicionar livros pelo código de barras / ISBN?',
+    answer:
+      'Toque em "Escanear ISBN" (ou use um leitor USB) para ler o código da contracapa. O app tenta preencher título, autor e capa automaticamente antes de você salvar.',
+    category: 'Leitor de Código de Barras',
+  },
+  {
+    id: 'faq-7',
     question: 'Como registrar um empréstimo e definir prazo?',
     answer:
-      'Abra o livro ou o separador Empréstimos, clique em registar empréstimo, informe o nome e contacto do leitor e defina a data de devolução prevista.',
+      'Abra o livro ou a aba Empréstimos, toque em registrar empréstimo, informe o nome e contato da pessoa e defina a data prevista para devolução.',
     category: 'Empréstimos',
   },
 ];
@@ -196,7 +230,7 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({
     try {
       // @ts-expect-error Browser speech recognition API
       const recognition = new SpeechRecognitionCtor();
-      recognition.lang = 'pt-PT';
+      recognition.lang = 'pt-BR';
       recognition.interimResults = false;
       recognition.onresult = (event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => {
         const transcript = event.results?.[0]?.[0]?.transcript || '';
@@ -214,7 +248,8 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({
 
   const handleTopicAction = (topicId: string) => {
     onClose();
-    if (topicId === 'minha-estante') onNavigateTab?.('estantes');
+    if (topicId === 'catalogo') onNavigateTab?.('catalogo');
+    else if (topicId === 'minha-estante') onNavigateTab?.('estantes');
     else if (topicId === 'emprestimos') onNavigateTab?.('emprestimos');
     else if (topicId === 'codigo-barras') onOpenScanner?.();
     else if (topicId === 'conta-sincronizacao' || topicId === 'organizacao') onOpenSettings?.();
@@ -357,7 +392,7 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#B4532A] hover:bg-[#994320] text-white text-xs font-semibold cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  Abrir secção relacionada
+                  Abrir seção relacionada
                 </button>
                 <button
                   type="button"
@@ -532,7 +567,7 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({
                 <div className="space-y-0.5">
                   <h3 className="text-sm font-bold text-[#241F1C]">Ainda precisa de ajuda?</h3>
                   <p className="text-xs text-[#6B615A]">
-                    Nossa equipa de suporte está disponível para responder às suas dúvidas.
+                    Entre em contato se tiver dúvidas sobre como usar o app.
                   </p>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
