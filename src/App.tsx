@@ -1483,6 +1483,18 @@ const buildLoanWhatsAppUrl = ({
     showToast(`Prazo estendido em +${extraDays} dias.`);
   };
 
+  const handleDeleteLoan = (loanId: string) => {
+    if (!ensureOnline('excluir empréstimo')) return;
+    const loan = loansById.get(loanId);
+    const targetBook = loan ? booksById.get(loan.bookId) : undefined;
+    if (!assertCanManageShelf(targetBook?.shelfId, 'excluir empréstimo nesta estante')) return;
+    setData((prev) => ({
+      ...prev,
+      loans: prev.loans.filter((l) => l.id !== loanId),
+    }));
+    showToast('Registro de empréstimo removido.');
+  };
+
   // Navigation shortcuts
   const handleLocateBook = (book: Book) => {
     setHighlightedBookId(book.id);
