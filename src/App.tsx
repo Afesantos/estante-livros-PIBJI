@@ -19,6 +19,12 @@ import {
   LogOut,
   User,
   Eye,
+  Database,
+  ShieldCheck,
+  Users,
+  Wifi,
+  WifiOff,
+  HardDrive,
 } from 'lucide-react';
 import {
   ActiveTab,
@@ -2565,10 +2571,90 @@ const buildLoanWhatsAppUrl = ({
         </div>
       )}
 
+      {/* Barra de Status do Administrador */}
+      {currentUser && isEffectiveAdmin(currentUser) && (() => {
+        const registeredUsersCount = listRegisteredUsers().length;
+        const firebaseOn = isFirebaseConfigured();
+        const isOnlineNow = typeof navigator !== 'undefined' ? navigator.onLine : true;
+        const dbLocation = firebaseOn
+          ? `Firestore (users/${currentUser.uid}/library/state) + SQLite/IndexedDB`
+          : 'Local (SQLite/IndexedDB + localStorage)';
+        const activeLoansCount = data.loans.filter((l) => !l.returnedAt).length;
+
+        return (
+          <footer
+            className="fixed bottom-0 left-0 right-0 z-40 border-t border-[#2E3832] bg-[#1D221F]/95 px-3 py-1.5 text-[11px] text-[#E6E1D8] backdrop-blur-sm no-print"
+            aria-label="Barra de status do administrador"
+          >
+            <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-1">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+                <span className="inline-flex items-center gap-1 font-semibold text-[#7EC19F]">
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                  <span>Administrador</span>
+                </span>
+                <span className="inline-flex items-center gap-1" title="Usuários cadastrados no sistema">
+                  <Users className="h-3.5 w-3.5 text-[#C4A882] shrink-0" />
+                  <span>
+                    <strong className="text-white">{registeredUsersCount}</strong>{' '}
+                    {registeredUsersCount === 1 ? 'usuário' : 'usuários'}
+                  </span>
+                </span>
+                <span className="inline-flex items-center gap-1" title="Registros no acervo atual">
+                  <Database className="h-3.5 w-3.5 text-[#C4A882] shrink-0" />
+                  <span>
+                    <strong className="text-white">{data.shelves.length}</strong> est. ·{' '}
+                    <strong className="text-white">{data.books.length}</strong> livros ·{' '}
+                    <strong className="text-white">{activeLoansCount}</strong> empr.
+                  </span>
+                </span>
+                <span
+                  className="inline-flex items-center gap-1 truncate max-w-full sm:max-w-[380px]"
+                  title={dbLocation}
+                >
+                  <HardDrive className="h-3.5 w-3.5 text-[#C4A882] shrink-0" />
+                  <span className="truncate font-mono text-[10px] text-[#D8CEBC]">
+                    {dbLocation}
+                  </span>
+                </span>
+              </div>
+
+              <div className="flex items-center gap-3 shrink-0">
+                <span
+                  className={`inline-flex items-center gap-1 font-medium ${
+                    sqliteReady ? 'text-[#7EC19F]' : 'text-[#E3B341]'
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      sqliteReady ? 'bg-[#7EC19F]' : 'bg-[#E3B341]'
+                    }`}
+                  />
+                  <span>SQLite: {sqliteReady ? 'OK' : 'Carregando'}</span>
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 font-medium ${
+                    firebaseOn && isOnlineNow ? 'text-[#7EC19F]' : 'text-[#E5989B]'
+                  }`}
+                >
+                  {isOnlineNow ? (
+                    <Wifi className="h-3.5 w-3.5 shrink-0" />
+                  ) : (
+                    <WifiOff className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span>
+                    {firebaseOn ? (isOnlineNow ? 'Firestore Online' : 'Offline') : 'Local'}
+                  </span>
+                </span>
+              </div>
+            </div>
+          </footer>
+        );
+      })()}
+
       {/* Toast Notification */}
       {toast && (
         <div
-          className={`fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-sm z-[60] flex items-center gap-2 px-4 py-3 rounded-xl shadow-lg border text-xs font-medium no-print transition-all ${
+          className={`fixed ${currentUser && isEffectiveAdmin(currentUser) ? 'bottom-12' : 'bottom-4'} left-4 right-4 sm:left-auto sm:right-5 sm:max-w-sm z-[60] flex items-center gap-2 px-4 py-3 rounded-xl shadow-lg border text-xs font-medium no-print transition-all ${
             toast.type === 'err'
               ? 'bg-[#9A2E26] text-white border-[#7D241E]'
               : 'bg-[#1D221F] text-[#FAF6EE] border-[#363E39]'
