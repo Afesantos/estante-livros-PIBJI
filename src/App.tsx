@@ -140,11 +140,29 @@ export function App() {
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const normalizeAdminIdentity = (user: UserProfile): UserProfile => {
+    const emailLower = (user.email || '').trim().toLowerCase();
+    const isAdmin = !user.isAnonymous && (emailLower === 'afesantos@hotmail.com' || user.role === 'admin');
+    if (!isAdmin) return user;
+    const rawName = (user.name || '').trim();
+    const isGenericGoogleName =
+      !rawName ||
+      rawName.toLowerCase() === 'usuário google' ||
+      rawName.toLowerCase() === 'usuario google' ||
+      rawName.toLowerCase() === 'usuário';
+    return {
+      ...user,
+      name: isGenericGoogleName ? 'Administrador' : rawName,
+      role: 'admin',
+      isAnonymous: false,
+    };
+  };
+
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => {
     const stored = loadStoredUser();
     if (!stored) return null;
     if (stored.isAnonymous) return null;
-    return stored;
+    return normalizeAdminIdentity(stored);
   });
   const explicitLogoutRef = useRef<boolean>(false);
   const WELCOME_DISMISS_KEY = 'ex-libris:welcome-dismissed:v1';
@@ -178,7 +196,7 @@ export function App() {
       .then((fbUser) => {
         if (!active || !fbUser) return;
         const registered = registerGoogleUser(fbUser);
-        const normalizedUser: UserProfile = {
+        const normalizedUser: UserProfile = normalizeAdminIdentity({
           ...registered,
           isAnonymous: false,
           provider: 'google',
@@ -187,7 +205,7 @@ export function App() {
             registered.email.trim().toLowerCase() === 'afesantos@hotmail.com'
               ? 'admin'
               : registered.role,
-        };
+        });
         explicitLogoutRef.current = false;
         saveStoredUser(normalizedUser);
         setCurrentUser(normalizedUser);
@@ -216,12 +234,12 @@ export function App() {
       const isAdminEmail =
         Boolean(registered.email) &&
         registered.email!.trim().toLowerCase() === 'afesantos@hotmail.com';
-      const normalizedUser: UserProfile = {
+      const normalizedUser: UserProfile = normalizeAdminIdentity({
         ...registered,
         provider: 'google',
         isAnonymous: false,
         role: isAdminEmail ? 'admin' : registered.role,
-      };
+      });
 
       setCurrentUser((prev) => {
         if (
@@ -2450,12 +2468,12 @@ const buildLoanWhatsAppUrl = ({
             !resolvedAnonymous &&
             Boolean(user.email) &&
             user.email!.trim().toLowerCase() === 'afesantos@hotmail.com';
-          const normalizedUser: UserProfile = {
+          const normalizedUser: UserProfile = normalizeAdminIdentity({
             ...user,
             isAnonymous: resolvedAnonymous,
             provider: hasGoogleIdentity ? 'google' : user.provider,
             role: isAdminEmail ? 'admin' : user.role,
-          };
+          });
           if (!normalizedUser.isAnonymous) {
             saveStoredUser(normalizedUser);
           }
