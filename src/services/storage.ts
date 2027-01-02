@@ -46,8 +46,11 @@ let sqliteWriteQueued = false;
 
 function getSqlJs(): Promise<SqlJsStatic> {
   if (!sqlPromise) {
-    // Carrega o arquivo sql-wasm.wasm da pasta public/ (funciona tanto em localhost quanto no GitHub Pages)
-    const rawBase = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL || './';
+    // Em dev (localhost) o Vite serve public/ na raiz '/'; em producao/GitHub Pages usa BASE_URL
+    const isDev = Boolean((import.meta as { env?: { DEV?: boolean } }).env?.DEV);
+    const rawBase = isDev
+      ? '/'
+      : (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL || './';
     const baseUrl = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
     sqlPromise = initSqlJs({
       locateFile: (file: string) => `${baseUrl}${file}`,
@@ -155,7 +158,15 @@ export async function initLibraryStorage(): Promise<LibraryData> {
   if (initPromise) return initPromise;
 
   initPromise = (async () => {
-    const SQL = await getSqlJs();
+    let SQL: SqlJsStatic;
+    try {
+      SQL = await getSqlJs();
+    } catch (err) {
+      console.warn('SQLite (sql.js) indisponivel, usando fallback em localStorage/IndexedDB:', err);
+      const fallback = loadLibraryData();
+      setInitializedFlag();
+      return fallback;
+    }
     const existingBytes = await loadBytesFromIdb();
 
     if (existingBytes && existingBytes.length > 0) {
