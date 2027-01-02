@@ -5,42 +5,35 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isAnonymous() {
-      return isSignedIn() && request.auth.token.firebase.sign_in_provider == 'anonymous';
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
     }
 
-    function isAdmin() {
-      return isSignedIn() &&
-        request.auth.token.email != null &&
-        request.auth.token.email == 'afesantos@hotmail.com';
+    // Acervo privado/sincronizado do usuário
+    match /users/{uid}/library/{docId} {
+      allow read, write: if isOwner(uid);
     }
 
-    function isShelfOwner(shelfData) {
-      return isSignedIn() && !isAnonymous() &&
-        (shelfData.ownerId == request.auth.uid || !('ownerId' in shelfData) || shelfData.ownerId == null || shelfData.ownerId == '' || isAdmin());
+    match /users/{uid}/{document=**} {
+      allow read, write: if isOwner(uid);
     }
 
+    // Metadados de estantes compartilhadas
+    match /shelfOwners/{shelfId} {
+      allow read: if true;
+      allow create, update: if isSignedIn();
+      allow delete: if isSignedIn();
+    }
+
+    // Estantes e livros (inclui transferência de titularidade por membro autenticado)
     match /shelves/{shelfId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn() && !isAnonymous();
-      allow update, delete: if isShelfOwner(resource.data);
+      allow read: if true;
+      allow create, update, delete: if isSignedIn();
     }
 
     match /books/{bookId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn() && !isAnonymous();
-      allow update, delete: if isSignedIn() && !isAnonymous() &&
-        (resource.data.ownerId == request.auth.uid || !('ownerId' in resource.data) || resource.data.ownerId == null || resource.data.ownerId == '' || isAdmin());
-    }
-
-    match /loans/{loanId} {
-      allow read: if isSignedIn();
-      allow create, update, delete: if isSignedIn() && !isAnonymous();
-    }
-
-    match /meta/{docId} {
-      allow read: if isSignedIn();
-      allow write: if isAdmin();
+      allow read: if true;
+      allow create, update, delete: if isSignedIn();
     }
   }
 }

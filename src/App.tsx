@@ -146,6 +146,7 @@ export function App() {
   // Header menu & toast
   const [menuOpen, setMenuOpen] = useState(false);
   const [adminStatusModalOpen, setAdminStatusModalOpen] = useState(false);
+  const [brokenAvatarUrls, setBrokenAvatarUrls] = useState<string[]>([]);
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -247,10 +248,19 @@ export function App() {
     document.addEventListener('visibilitychange', handleVisibility);
     window.addEventListener('pagehide', handleFlush);
     window.addEventListener('beforeunload', handleFlush);
+    const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
+      const reason = event.reason as { message?: string } | string | undefined;
+      const msg = typeof reason === 'string' ? reason : reason?.message || '';
+      if (msg.includes('Aborted(') || msg.includes('WebAssembly.instantiate')) {
+        event.preventDefault();
+      }
+    };
+    window.addEventListener('unhandledrejection', handleUnhandledRejection);
     return () => {
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('pagehide', handleFlush);
       window.removeEventListener('beforeunload', handleFlush);
+      window.removeEventListener('unhandledrejection', handleUnhandledRejection);
     };
   }, []);
 
