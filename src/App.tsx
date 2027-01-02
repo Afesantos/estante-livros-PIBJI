@@ -42,6 +42,7 @@ import {
   importLibraryJson,
   initLibraryStorage,
   loadLibraryData,
+  flushPendingLibrarySave,
   saveLibraryData,
 } from './services/storage';
 import { createSeedData } from './data/seed';
@@ -98,7 +99,6 @@ import {
   syncUserLibraryToFirestore,
   transferShelfOwnershipInFirestore,
 } from './services/firestoreLibrary';
-import { isFirebaseConfigured } from './services/firebaseAuth';
 import { UserProfile } from './types/cloud';
 import {
   buildOwnerFromUser,
@@ -227,6 +227,29 @@ export function App() {
       .catch(() => {});
     return () => {
       active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleFlush = () => {
+      try {
+        flushPendingLibrarySave();
+      } catch {
+        // ignora falha no flush de saída
+      }
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        handleFlush();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', handleFlush);
+    window.addEventListener('beforeunload', handleFlush);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', handleFlush);
+      window.removeEventListener('beforeunload', handleFlush);
     };
   }, []);
 

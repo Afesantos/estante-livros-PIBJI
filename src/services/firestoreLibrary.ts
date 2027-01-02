@@ -11,6 +11,7 @@ import {
 import { getAuth } from 'firebase/auth';
 import { getFirestoreDb } from './firebaseAuth';
 import type { ShelfOwnerMeta } from '../components/BookshelfMapView';
+import type { Book, Bookshelf, LibraryData, LoanRecord } from '../types';
 
 export interface FirestoreShelfOwnerRecord {
   shelfId: string;
@@ -124,22 +125,27 @@ export async function transferShelfOwnershipInFirestore(
     return;
   }
 
-  const batch = writeBatch(db);
-  booksSnap.forEach((bookDoc) => {
-    batch.set(
-      bookDoc.ref,
-      {
-        ownerId: newOwner.uid,
-        ownerName: newOwner.name,
-        ownerEmail: normalizedEmail,
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true }
-    );
-  });
+  const bookDocs = booksSnap.docs;
+  const BATCH_LIMIT = 450;
 
   try {
-    await batch.commit();
+    for (let i = 0; i < bookDocs.length; i += BATCH_LIMIT) {
+      const batch = writeBatch(db);
+      const chunk = bookDocs.slice(i, i + BATCH_LIMIT);
+      chunk.forEach((bookDoc) => {
+        batch.set(
+          bookDoc.ref,
+          {
+            ownerId: newOwner.uid,
+            ownerName: newOwner.name,
+            ownerEmail: normalizedEmail,
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
+      });
+      await batch.commit();
+    }
   } catch (err) {
     console.error('[firestoreLibrary] Falha no batch.commit dos livros:', {
       shelfId,
@@ -151,9 +157,6 @@ export async function transferShelfOwnershipInFirestore(
     throw err;
   }
 }
-
-import type { Book, Bookshelf, LibraryData, LoanRecord } from '../types';
-
 export interface CloudLibrarySnapshot {
   shelves: Bookshelf[];
   books: Book[];

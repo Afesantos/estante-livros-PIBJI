@@ -217,10 +217,21 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({
   const activeTopic = HELP_TOPICS.find((t) => t.id === activeTopicId) || null;
 
   const handleVoiceSearch = () => {
+    interface SpeechRecognitionInstance {
+      lang: string;
+      interimResults: boolean;
+      onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+      onerror: (() => void) | null;
+      start: () => void;
+    }
+    type SpeechRecognitionConstructor = new () => SpeechRecognitionInstance;
+
+    const speechWindow = window as unknown as {
+      SpeechRecognition?: SpeechRecognitionConstructor;
+      webkitSpeechRecognition?: SpeechRecognitionConstructor;
+    };
     const SpeechRecognitionCtor =
-      (window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown })
-        .SpeechRecognition ||
-      (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition;
+      speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
 
     if (!SpeechRecognitionCtor) {
       setVoiceFeedback('Pesquisa por voz não suportada neste navegador.');
@@ -228,11 +239,10 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({
     }
 
     try {
-      // @ts-expect-error Browser speech recognition API
       const recognition = new SpeechRecognitionCtor();
       recognition.lang = 'pt-BR';
       recognition.interimResults = false;
-      recognition.onresult = (event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => {
+      recognition.onresult = (event) => {
         const transcript = event.results?.[0]?.[0]?.transcript || '';
         setSearchQuery(transcript);
         setVoiceFeedback(null);
